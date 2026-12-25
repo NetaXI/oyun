@@ -7971,8 +7971,12 @@
       [[367.5, 88.2], [372, 86], [376, 84], [392, 77], [408, 75], [428, 68], [450, 60], [472, 54], [492, 54], [514, 59], [536, 65], [558, 74], [578, 86], [590.5, 91.5], [598.0, 95.26], [603.41, 98.86], [609.36, 102.82], [612.98, 105.23], [619.22, 109.39]],
       // Guneydogu egim yolu (meydan guneydogu -> sabit egim -> dogu kolu birlesim)
       [[366.0, 109.5], [370, 112], [376, 118], [386, 135], [398, 146], [414, 151], [434, 154], [456, 153], [482, 149], [506, 144], [526, 134], [544, 119], [562, 104], [578, 92], [588, 90.5]],
-      // Pazar Yeri Yurume Yolu (pazar caddesi -> meydan bati girisi)
-      [[216.0, 86.0], [234.0, 88.0], [254.0, 90.5], [274.0, 93.0], [292.0, 95.5], [306.0, 97.2], [316.0, 98.2]]
+      // Pazar Yeri Yurume Yolu (sol capraz yol birlesimi -> meydan bati girisi)
+      [[203.5, 53.5], [220.0, 61.5], [238.0, 70.0], [256.0, 78.0], [276.0, 86.0], [296.0, 93.5], [316.0, 98.2]],
+      // Pazar Yolu Sol (Kuzey) Baglanti Yolu (KB ana kol birlesimi)
+      [[256.0, 78.0], [254.0, 64.0], [252.0, 50.0]],
+      // Pazar Yolu Sag (Guney) Baglanti Yolu (Alt-bati kol birlesimi)
+      [[256.0, 78.0], [253.0, 93.5], [250.0, 109.0]]
     ];
 
     // Her evin kapisindan en yakin ana patikaya objelerin altina girmeden uzanan dar patikalar
@@ -9672,7 +9676,7 @@
         }
       }
 
-      // Meydan (eski objeler kaldirildi; merkez tamamen acik) + Pazar Yeri yerlesimi
+      // Meydan (yay tezgahlar + dark fantasy ic detaylar) + Yeni Capraz Pazar Caddesi yerlesimi
       const _extraLampPositions = [];
       (function populatePlazaAndMarket() {
         let _ms = 91827361;
@@ -9704,13 +9708,113 @@
           return Math.abs(d);
         }
 
-        // Tezgah ve yan depo prop havuzlari (2 yeni GLB + mevcut uygun modeller)
+        // Ozel 3B Dark Fantasy Prop Yardimcilari: Tas Kaideli Demir Ates Canagi (#FF8C3B) & Ahsap Su Yalagi
+        const _brazierStoneMat = new THREE.MeshStandardMaterial({ color: 0x4b4a48, roughness: 0.92, metalness: 0.05 });
+        const _brazierIronMat  = new THREE.MeshStandardMaterial({ color: 0x1d1c1b, roughness: 0.68, metalness: 0.55 });
+        const _brazierEmberMat = new THREE.MeshStandardMaterial({ color: 0x3b1208, emissive: 0xff4500, emissiveIntensity: 1.5, roughness: 0.85 });
+        const _brazierFlameMat = new THREE.MeshBasicMaterial({ color: 0xff8c3b, transparent: true, opacity: 0.90 });
+        const _brazierCoreMat  = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.88 });
+        const _troughWoodMat   = new THREE.MeshStandardMaterial({ color: 0x4a3322, roughness: 0.90, metalness: 0.04 });
+        const _troughWaterMat  = new THREE.MeshStandardMaterial({ color: 0x1b333d, roughness: 0.22, metalness: 0.18 });
+
+        function placeFireBrazier(x, z, rotY) {
+          const y = getTerrainY(x, z) - 0.05;
+          const g = new THREE.Group();
+          g.position.set(x, y, z);
+          g.rotation.y = rotY;
+
+          // Sekizgen tas kaide
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.82, 0.26, 8), _brazierStoneMat);
+          base.position.y = 0.13; base.castShadow = true; base.receiveShadow = true;
+          const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.72, 8), _brazierStoneMat);
+          pillar.position.y = 0.62; pillar.castShadow = true; pillar.receiveShadow = true;
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.52, 0.18, 8), _brazierStoneMat);
+          cap.position.y = 1.07; cap.castShadow = true; cap.receiveShadow = true;
+
+          // Dovme demir ayak ve ates canagi
+          const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.70, 0.40, 0.36, 8), _brazierIronMat);
+          bowl.position.y = 1.38; bowl.castShadow = true; bowl.receiveShadow = true;
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.055, 6, 8), _brazierIronMat);
+          rim.rotation.x = Math.PI * 0.5; rim.position.y = 1.56;
+          for (let k = 0; k < 4; k++) {
+            const a = (k / 4) * Math.PI * 2;
+            const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.08), _brazierIronMat);
+            strut.position.set(Math.cos(a) * 0.44, 1.24, Math.sin(a) * 0.44);
+            strut.rotation.z = -Math.cos(a) * 0.25;
+            strut.rotation.x = Math.sin(a) * 0.25;
+            g.add(strut);
+          }
+
+          // Kor yatagi ve titresen alev
+          const embers = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 0), _brazierEmberMat);
+          embers.scale.set(1.0, 0.38, 1.0); embers.position.y = 1.52;
+          const flameGroup = new THREE.Group();
+          flameGroup.position.y = 1.62;
+          const fOuter = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.72, 6), _brazierFlameMat);
+          fOuter.position.y = 0.28;
+          const fInner = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.48, 5), _brazierCoreMat);
+          fInner.position.y = 0.20;
+          flameGroup.add(fOuter, fInner);
+
+          g.add(base, pillar, cap, bowl, rim, embers, flameGroup);
+          squareGroup.add(g);
+
+          // Gercek ayak izi OBB carpismasi
+          registerSquareHitbox(g, x, y, z, rotY, [{ minY: 0.0, maxY: 1.65 }], false);
+
+          // Gece dongusunde sicak #FF8C3B isik yayan PointLight (torchLights dongusune bagli)
+          const ptLight = new THREE.PointLight(0xff8c3b, 1.85, 24, 1.5);
+          ptLight.position.set(x, y + 2.05, z);
+          scene.add(ptLight);
+          torchLights.push({ light: ptLight, flame: flameGroup, baseInt: 1.85, phase: x * 0.21 + z * 0.31 });
+        }
+
+        function placeWaterTrough(x, z, rotY) {
+          const y = getTerrainY(x, z) - 0.05;
+          const g = new THREE.Group();
+          g.position.set(x, y, z);
+          g.rotation.y = rotY;
+
+          // Ahsap su yalagi govdesi + demir cemberler + ic su yuzeyi
+          const len = 2.35, wid = 0.96, hgt = 0.72;
+          const bottom = new THREE.Mesh(new THREE.BoxGeometry(len, 0.12, wid), _troughWoodMat);
+          bottom.position.y = 0.14; bottom.castShadow = true; bottom.receiveShadow = true;
+          const sideL = new THREE.Mesh(new THREE.BoxGeometry(len, hgt - 0.10, 0.10), _troughWoodMat);
+          sideL.position.set(0, 0.45, wid * 0.5 - 0.05); sideL.castShadow = true; sideL.receiveShadow = true;
+          const sideR = new THREE.Mesh(new THREE.BoxGeometry(len, hgt - 0.10, 0.10), _troughWoodMat);
+          sideR.position.set(0, 0.45, -wid * 0.5 + 0.05); sideR.castShadow = true; sideR.receiveShadow = true;
+          const endF = new THREE.Mesh(new THREE.BoxGeometry(0.10, hgt - 0.10, wid), _troughWoodMat);
+          endF.position.set(len * 0.5 - 0.05, 0.45, 0); endF.castShadow = true; endF.receiveShadow = true;
+          const endB = new THREE.Mesh(new THREE.BoxGeometry(0.10, hgt - 0.10, wid), _troughWoodMat);
+          endB.position.set(-len * 0.5 + 0.05, 0.45, 0); endB.castShadow = true; endB.receiveShadow = true;
+          const leg1 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, wid * 0.92), _troughWoodMat);
+          leg1.position.set(-len * 0.34, 0.08, 0);
+          const leg2 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, wid * 0.92), _troughWoodMat);
+          leg2.position.set(len * 0.34, 0.08, 0);
+          const band1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, hgt - 0.14, wid + 0.03), _brazierIronMat);
+          band1.position.set(-len * 0.34, 0.45, 0);
+          const band2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, hgt - 0.14, wid + 0.03), _brazierIronMat);
+          band2.position.set(len * 0.34, 0.45, 0);
+          const water = new THREE.Mesh(new THREE.BoxGeometry(len - 0.22, 0.04, wid - 0.22), _troughWaterMat);
+          water.position.y = 0.64; water.receiveShadow = true;
+
+          g.add(bottom, sideL, sideR, endF, endB, leg1, leg2, band1, band2, water);
+          squareGroup.add(g);
+
+          registerSquareHitbox(g, x, y, z, rotY, [{ minY: 0.0, maxY: 0.85 }], true);
+        }
+
+        // Tezgah, dukkan ve yan depo prop havuzlari (2 yeni GLB + mevcut uygun modeller)
         const STALL_SPECS = [
-          { key: "market_stall_fruit", scale: 1.00, halfW: 2.45 },
-          { key: "market_stall_goods", scale: 1.00, halfW: 2.40 },
-          { key: "market_stall",       scale: 1.35, halfW: 2.15 },
-          { key: "stall_cloth",        scale: 1.35, halfW: 2.15 },
-          { key: "stall_veg",          scale: 1.35, halfW: 2.15 }
+          { key: "market_stall_fruit",          scale: 1.00, halfW: 2.45 },
+          { key: "market_stall_goods",          scale: 1.00, halfW: 2.40 },
+          { key: "market_stall",                scale: 1.35, halfW: 2.10 },
+          { key: "stall_cloth",                 scale: 1.35, halfW: 2.10 },
+          { key: "stall_veg",                   scale: 1.35, halfW: 2.10 },
+          { key: "psx_furn_stall_game",         scale: 1.35, halfW: 1.60 },
+          { key: "psx_furn_apothecary_counter", scale: 1.32, halfW: 1.65 },
+          { key: "psx_furn_bread_trestle",      scale: 1.35, halfW: 1.60 },
+          { key: "psx_furn_shop_counter",       scale: 1.30, halfW: 1.65 }
         ];
         const SIDE_PROPS = [
           { key: "barrel_stack",          scale: 1.15 },
@@ -9724,14 +9828,13 @@
         ];
 
         // -------------------------------------------------------------------
-        // A) DAIRESEL TAS MEYDAN: Yay (Hilal) Dizilimi (%80-%85 PR), Merkez Bos
+        // A) DAIRESEL TAS MEYDAN: Arttirilmis Yay (Hilal) Dizilimi (%80-%85 PR)
         //    - Merkeze bakis (lookAt) + +-12 deg dogal aci
         //    - Ana yol giris agizlarinda >= 4.5m gecis boslugu
-        //    - Tezgahlar arasi 1.5m - 2.5m bosluk + 2-3 yan prop kumesi
-        //    - Zemin oturtma -0.05m + gercek ayak izi OBB carpismasi + aydinlatma
+        //    - Tezgahlar arasi 1.5m - 2.1m bosluk + 2-3 yan prop kumesi
+        //    - Zemin oturtma -0.05m + gercek ayak izi OBB carpismasi
         // -------------------------------------------------------------------
         const PR_M = 35.8;
-        // Meydana baglanan tum yollarin giris acilari + K/G/D/B ana yon guvenligi
         const blockedAngles = [
           -Math.PI * 0.5,   // Kuzey
           Math.PI * 0.5,    // Guney
@@ -9750,17 +9853,17 @@
 
         const placedPlazaStalls = [];
         let stallIdx = 0;
-        let curAng = -Math.PI + 0.14;
-        const maxAng = Math.PI - 0.10;
+        let curAng = -Math.PI + 0.12;
+        const maxAng = Math.PI - 0.08;
         while (curAng < maxAng) {
           const ringR = PR_M * (0.80 + mRand() * 0.05); // %80-%85 PR (~28.6m - 30.4m)
           const spec = STALL_SPECS[stallIdx % STALL_SPECS.length];
           const sx = PX + Math.cos(curAng) * ringR;
           const sz = PZ + Math.sin(curAng) * ringR;
 
-          // Giris koridorlarinda en az 4.5m net aciklik birak (yarim tezgah + 2.25m + yol yarimi)
-          const minRoadClear = spec.halfW + 3.4;
-          const minBlockedArc = (spec.halfW + 2.6) / ringR;
+          // Giris koridorlarinda en az 4.5m net aciklik birak
+          const minRoadClear = spec.halfW + 3.2;
+          const minBlockedArc = (spec.halfW + 2.4) / ringR;
           let hitsEntrance = (minDistRoads(sx, sz) < minRoadClear);
           if (!hitsEntrance) {
             for (let b = 0; b < blockedAngles.length; b++) {
@@ -9770,12 +9873,12 @@
               }
             }
           }
-          // Mevcut tezgahlarla 1.5m - 2.5m aralik kontrolu
+          // Mevcut tezgahlarla 1.5m - 2.1m aralik kontrolu
           let tooCloseStall = false;
           if (!hitsEntrance) {
             for (let p = 0; p < placedPlazaStalls.length; p++) {
               const os = placedPlazaStalls[p];
-              const minSep = spec.halfW + os.halfW + 1.65;
+              const minSep = spec.halfW + os.halfW + 1.52;
               if (Math.hypot(sx - os.x, sz - os.z) < minSep) {
                 tooCloseStall = true;
                 break;
@@ -9784,7 +9887,6 @@
           }
 
           if (!hitsEntrance && !tooCloseStall) {
-            // Merkeze bakis + +-12 derece rastgele dogal aci
             const lookCenterYaw = Math.atan2(PX - sx, PZ - sz);
             const jitterRad = (mRand() - 0.5) * 2.0 * (12.0 * Math.PI / 180.0);
             const rotY = lookCenterYaw + jitterRad;
@@ -9799,8 +9901,8 @@
             const propCount = 2 + (mRand() > 0.45 ? 1 : 0);
             for (let pi = 0; pi < propCount; pi++) {
               const pSpec = SIDE_PROPS[Math.floor(mRand() * SIDE_PROPS.length)];
-              const sideOff = sideSign * (spec.halfW + 0.85 + pi * 0.72 + (mRand() - 0.5) * 0.25);
-              const depthOff = (pi === 1 ? 0.85 : -0.25) + (mRand() - 0.5) * 0.45;
+              const sideOff = sideSign * (spec.halfW + 0.78 + pi * 0.68 + (mRand() - 0.5) * 0.22);
+              const depthOff = (pi === 1 ? 0.80 : -0.22) + (mRand() - 0.5) * 0.40;
               const px = sx + tanX * sideOff + inX * depthOff;
               const pz = sz + tanZ * sideOff + inZ * depthOff;
               if (minDistRoads(px, pz) < 3.4) continue;
@@ -9808,112 +9910,206 @@
               placeSquareProp(pSpec.key, px, pz, mRand() * Math.PI * 2, pSpec.scale, true, false, -0.05);
             }
 
-            // Sonraki tezgaha 1.5m - 2.5m boslukla gec
-            const nextGap = 1.5 + mRand() * 1.0;
+            const nextGap = 1.5 + mRand() * 0.6;
             curAng += (spec.halfW * 2.0 + nextGap) / ringR;
           } else {
-            curAng += 0.08;
+            curAng += 0.055;
           }
         }
 
-        // Meydan Aydinlatmasi: halka cevresi 6 adet sicak cift fener (yol agizlarini kapatmadan)
+        // -------------------------------------------------------------------
+        // A2) MEYDAN IC DARK FANTASY DETAYLARI
+        //     1. Merkez Odak: Tam merkezde tas kuyu + 3m yaninda duyuru panosu
+        //     2. Isik & Toplanma: 4 tas kaideli demir ates canagi (#FF8C3B) + 3 ahsap bank
+        //     3. Sokak Yasami: Giris kenarinda saman balyalari + ahsap su yalagi;
+        //        diger giris kenarinda cuvallarla yuklu el arabasi (yol ortalari >= 4m acik)
+        // -------------------------------------------------------------------
+        // 1. Merkez Tas Kuyu + 3m yaninda Ahsap Duyuru Panosu
+        placeSquareProp("village_well", PX, PZ, 0.35, 1.35, true, false, -0.05);
+        const nbAng = -2.35; // Bati/KB yaya yaklasimindan gorunur, yol eksenini kapatmaz
+        const nbX = PX + Math.cos(nbAng) * 3.0;
+        const nbZ = PZ + Math.sin(nbAng) * 3.0;
+        placeSquareProp("notice_board", nbX, nbZ, Math.atan2(PX - nbX, PZ - nbZ) + Math.PI, 1.35, false, false, -0.05);
+
+        // 2. 4 adet Tas Kaideli Demir Ates Canagi (#FF8C3B gece isigi) + 3 adet Ahsap Bank
+        const brazierAngles = [
+          Math.PI * 0.25,   // GD
+          Math.PI * 0.75,   // GB
+          -Math.PI * 0.75,  // KB
+          -Math.PI * 0.25   // KD
+        ];
+        const brazierR = 11.4;
+        for (let bi = 0; bi < brazierAngles.length; bi++) {
+          const ba = brazierAngles[bi];
+          const bx = PX + Math.cos(ba) * brazierR;
+          const bz = PZ + Math.sin(ba) * brazierR;
+          placeFireBrazier(bx, bz, ba + Math.PI * 0.25);
+        }
+        // Ates canaklarinin yakinina 3 adet ahsap bank (merkeze bakan)
+        const benchSpots = [
+          { ang: Math.PI * 0.25 + 0.28,  r: 13.6 },
+          { ang: Math.PI * 0.75 - 0.28,  r: 13.6 },
+          { ang: -Math.PI * 0.25 - 0.28, r: 13.6 }
+        ];
+        for (let bni = 0; bni < benchSpots.length; bni++) {
+          const bs = benchSpots[bni];
+          const bnx = PX + Math.cos(bs.ang) * bs.r;
+          const bnz = PZ + Math.sin(bs.ang) * bs.r;
+          if (minDistRoads(bnx, bnz) < 4.0) continue;
+          const faceWell = Math.atan2(PX - bnx, PZ - bnz);
+          placeSquareProp("psx_furn_bench", bnx, bnz, faceWell, 1.30, true, false, -0.05);
+        }
+
+        // Dis halka cevresi 6 adet sicak cift fener (yol agizlarini kapatmadan)
         const plazaLampCount = 6;
         for (let li = 0; li < plazaLampCount; li++) {
-          const baseA = (li / plazaLampCount) * Math.PI * 2 + 0.38;
-          const lr = PR_M * 0.64; // ic halka kenari, merkez genis ve ferah
+          const baseA = (li / plazaLampCount) * Math.PI * 2 + 0.42;
+          const lr = PR_M * 0.65;
           const lx = PX + Math.cos(baseA) * lr;
           const lz = PZ + Math.sin(baseA) * lr;
-          if (minDistRoads(lx, lz) < 3.6) continue;
+          if (minDistRoads(lx, lz) < 4.0) continue;
           const rotY = Math.atan2(PX - lx, PZ - lz);
           placeSquareProp("double_lamp", lx, lz, rotY, 1.25, false, true, -0.05);
           _extraLampPositions.push({ x: lx, z: lz, h: 3.92 });
         }
 
+        // 3. Sokak Yasami Prop'lari (yol ortalari en az 4m acik!)
+        // 3a) Meydan Bati (Pazar) Girisi Kuzey Kenari: Saman Balyalari + Ahsap Su Yalagi
+        // Bati girisi [316.0, 98.2] civari; kuzey kenarina ~5.4m offset ile (yol ortasi >4.5m serbest)
+        const troughX = 320.2, troughZ = 104.2;
+        placeWaterTrough(troughX, troughZ, 0.22);
+        placeSquareProp("psx_prop_hay_bale", 317.8, 105.0, 0.40, 1.25, true, false, -0.05);
+        placeSquareProp("psx_prop_hay_bale", 318.8, 106.4, 1.15, 1.22, true, false, -0.05);
+        placeSquareProp("psx_prop_hay_bale", 317.1, 106.5, 2.05, 1.18, true, false, -0.05);
+
+        // 3b) Meydan Kuzey Girisi Dogu Kenari: Cuvallarla Yuklu Ahsap El Arabasi
+        // Kuzey girisi [342.6, 70.5] civari; dogu kenarina ~6.2m offset ile (yol ortasi >5m serbest)
+        const cartX = 349.4, cartZ = 75.8, cartYaw = -0.52;
+        placeSquareProp("wooden_cart", cartX, cartZ, cartYaw, 1.22, true, false, -0.05);
+        // Arabanin kasasinda ve hemen yaninda cuvallar
+        placeSquareProp("psx_prop_grain_sack", cartX + Math.sin(cartYaw) * 0.25, cartZ + Math.cos(cartYaw) * 0.25, 0.6, 1.28, false, false, 0.62);
+        placeSquareProp("psx_prop_flour_sack", cartX - Math.sin(cartYaw) * 0.35 + 0.18, cartZ - Math.cos(cartYaw) * 0.35 + 0.12, 1.8, 1.25, false, false, 0.60);
+        placeSquareProp("psx_prop_grain_sack", cartX + 1.45, cartZ + 0.55, 0.9, 1.32, true, false, -0.05);
+        placeSquareProp("psx_prop_flour_sack", cartX + 1.15, cartZ + 1.30, 2.2, 1.28, true, false, -0.05);
+
         // -------------------------------------------------------------------
-        // B) PAZAR YERI: Meydan Batisindaki Acik Alanda Sag & Sol Tezgahlar
-        //    - Ortada genis yurume yolu (meydana direkt bagli)
-        //    - Yeni GLB + uygun 3D pazar tezgahlari ve depo prop'lari
-        //    - Her iki kenarda fenerlerle sicak aydinlatma
+        // B) PAZAR YERI: Sol Yoldan Meydana Uzanan Yeni Capraz Pazar Caddesi
+        //    - Yol boyunca sag & sol sik dukkan/tezgah dizilimi (ortada genis yurume yolu)
+        //    - Sag/Sol baglanti yollari kavsaginda (>= 4.5m) genis gecis boslugu
+        //    - Her iki kenarda ve yan yollarda sicak aydinlatma
         // -------------------------------------------------------------------
-        const mktStart = { x: 222.0, z: 86.7 };
-        const mktEnd   = { x: 294.0, z: 95.8 };
-        const mktDx = mktEnd.x - mktStart.x;
-        const mktDz = mktEnd.z - mktStart.z;
-        const mktLen = Math.hypot(mktDx, mktDz);
-        const mktTx = mktDx / mktLen, mktTz = mktDz / mktLen; // Doguya (meydana) dogru
-        const mktNx = -mktTz, mktNz = mktTx;                  // Yurume yoluna dik (Sol/Sag)
+        const mktPts = cityRoadPaths[7];
+        const mktSegs = [];
+        let mktTotalLen = 0;
+        for (let i = 0; i < mktPts.length - 1; i++) {
+          const ax = mktPts[i][0], az = mktPts[i][1];
+          const bx = mktPts[i + 1][0], bz = mktPts[i + 1][1];
+          const sl = Math.hypot(bx - ax, bz - az);
+          mktSegs.push({ ax, az, bx, bz, len: sl, s0: mktTotalLen, s1: mktTotalLen + sl, tx: (bx - ax) / sl, tz: (bz - az) / sl });
+          mktTotalLen += sl;
+        }
+        function sampleMktRoad(dist) {
+          const clamped = Math.max(0, Math.min(mktTotalLen, dist));
+          for (let i = 0; i < mktSegs.length; i++) {
+            const sg = mktSegs[i];
+            if (clamped <= sg.s1 + 1e-4 || i === mktSegs.length - 1) {
+              const f = sg.len > 1e-5 ? (clamped - sg.s0) / sg.len : 0;
+              return {
+                x: sg.ax + (sg.bx - sg.ax) * f,
+                z: sg.az + (sg.bz - sg.az) * f,
+                tx: sg.tx, tz: sg.tz,
+                nx: -sg.tz, nz: sg.tx
+              };
+            }
+          }
+          const last = mktSegs[mktSegs.length - 1];
+          return { x: last.bx, z: last.bz, tx: last.tx, tz: last.tz, nx: -last.tz, nz: last.tx };
+        }
 
         const MARKET_ROW_SPECS = [
-          { key: "market_stall_fruit",    scale: 1.00, halfW: 2.45 },
-          { key: "market_stall_goods",    scale: 1.00, halfW: 2.40 },
-          { key: "stall_cloth",           scale: 1.35, halfW: 2.15 },
-          { key: "market_stall",          scale: 1.35, halfW: 2.15 },
-          { key: "stall_veg",             scale: 1.35, halfW: 2.15 },
-          { key: "psx_furn_stall_game",   scale: 1.35, halfW: 1.65 },
-          { key: "psx_furn_shop_counter", scale: 1.30, halfW: 1.65 }
+          { key: "market_stall_fruit",          scale: 1.00, halfW: 2.45 },
+          { key: "market_stall_goods",          scale: 1.00, halfW: 2.40 },
+          { key: "stall_cloth",                 scale: 1.35, halfW: 2.10 },
+          { key: "market_stall",                scale: 1.35, halfW: 2.10 },
+          { key: "stall_veg",                   scale: 1.35, halfW: 2.10 },
+          { key: "psx_furn_stall_game",         scale: 1.35, halfW: 1.60 },
+          { key: "psx_furn_apothecary_counter", scale: 1.32, halfW: 1.65 },
+          { key: "psx_furn_bread_trestle",      scale: 1.35, halfW: 1.60 },
+          { key: "psx_furn_shop_counter",       scale: 1.30, halfW: 1.65 }
         ];
 
-        // Sag (-1) ve Sol (+1) sira tezgahlar (ortada ~9.5m rahat yurume yolu)
-        const rowOffset = 7.4;
-        const stallStep = 9.2;
+        // Sag (-1) ve Sol (+1) sik sira tezgahlar (ortada ~9.0m rahat yurume yolu)
+        const rowOffset = 7.0;
+        const stallStep = 6.9;
+        const placedMktStalls = [];
         let mIdx = 0;
-        for (let d = 6.0; d <= mktLen - 5.0; d += stallStep) {
-          const cx = mktStart.x + mktTx * d;
-          const cz = mktStart.z + mktTz * d;
+        for (let d = 9.0; d <= mktTotalLen - 11.0; d += stallStep) {
+          const sp = sampleMktRoad(d);
           for (let side = -1; side <= 1; side += 2) {
             const spec = MARKET_ROW_SPECS[mIdx % MARKET_ROW_SPECS.length];
             mIdx++;
-            const sx = cx + mktNx * side * rowOffset;
-            const sz = cz + mktNz * side * rowOffset;
-            if (Math.hypot(sx - PX, sz - PZ) < PR_M + 4.5) continue;
+            const sx = sp.x + sp.nx * side * rowOffset;
+            const sz = sp.z + sp.nz * side * rowOffset;
+            if (Math.hypot(sx - PX, sz - PZ) < PR_M + 4.0) continue;
             if (isNearCityAutoHouse(sx, sz, 2.2)) continue;
-            if (minDistRoads(sx, sz) < 4.2) continue;
+            // Kavsak ve tum ana/yan yollara en az 4.5m net mesafe
+            if (minDistRoads(sx, sz) < 4.5) continue;
+            let overlap = false;
+            for (let k = 0; k < placedMktStalls.length; k++) {
+              if (Math.hypot(sx - placedMktStalls[k].x, sz - placedMktStalls[k].z) < spec.halfW + placedMktStalls[k].halfW + 1.0) {
+                overlap = true; break;
+              }
+            }
+            if (overlap) continue;
 
-            // Yurume yolunun ortasina bakan aci (+-6 deg dogal oynama)
-            const faceRoadYaw = Math.atan2(-mktNx * side, -mktNz * side);
-            const rotY = faceRoadYaw + (mRand() - 0.5) * (12.0 * Math.PI / 180.0);
+            const faceRoadYaw = Math.atan2(-sp.nx * side, -sp.nz * side);
+            const rotY = faceRoadYaw + (mRand() - 0.5) * (10.0 * Math.PI / 180.0);
             placeSquareProp(spec.key, sx, sz, rotY, spec.scale, true, false, -0.05);
+            placedMktStalls.push({ x: sx, z: sz, halfW: spec.halfW });
 
             // Tezgah yanina 2-3 fici/kasa/cuval kumesi (yurume yolunu kapatmadan)
             const pCount = 2 + (mRand() > 0.5 ? 1 : 0);
             for (let pi = 0; pi < pCount; pi++) {
               const pSpec = SIDE_PROPS[Math.floor(mRand() * SIDE_PROPS.length)];
-              const alongOff = (pi === 0 ? 1 : -1) * (spec.halfW + 0.85 + (pi === 2 ? 0.75 : 0.0));
-              const outOff = (mRand() - 0.35) * 0.9;
-              const px = sx + mktTx * alongOff + mktNx * side * outOff;
-              const pz = sz + mktTz * alongOff + mktNz * side * outOff;
-              if (minDistRoads(px, pz) < 3.5) continue;
+              const alongOff = (pi === 0 ? 1 : -1) * (spec.halfW + 0.72 + (pi === 2 ? 0.68 : 0.0));
+              const outOff = (mRand() - 0.35) * 0.8;
+              const px = sx + sp.tx * alongOff + sp.nx * side * outOff;
+              const pz = sz + sp.tz * alongOff + sp.nz * side * outOff;
+              if (minDistRoads(px, pz) < 3.6) continue;
               if (isNearCityAutoHouse(px, pz, 1.2)) continue;
               placeSquareProp(pSpec.key, px, pz, mRand() * Math.PI * 2, pSpec.scale, true, false, -0.05);
             }
           }
         }
 
-        // Pazar yeri giris ve orta kisimlarinda el arabasi / yuk arabasi dekoru
+        // Pazar caddesi boyunca el arabasi / yuk arabasi dekorlari
         const cartSpots = [
-          { d: 10.5, side: -1, key: "wooden_cart", scale: 1.20 },
-          { d: 38.0, side:  1, key: "psx_prop_handcart", scale: 1.25 },
-          { d: 62.0, side: -1, key: "wooden_cart", scale: 1.20 }
+          { d: 16.0, side: -1, key: "wooden_cart",       scale: 1.20 },
+          { d: 44.0, side:  1, key: "psx_prop_handcart", scale: 1.25 },
+          { d: 78.0, side: -1, key: "wooden_cart",       scale: 1.20 },
+          { d: 96.0, side:  1, key: "psx_prop_handcart", scale: 1.25 }
         ];
         for (let ci = 0; ci < cartSpots.length; ci++) {
           const cs = cartSpots[ci];
-          const kx = mktStart.x + mktTx * cs.d + mktNx * cs.side * 10.8;
-          const kz = mktStart.z + mktTz * cs.d + mktNz * cs.side * 10.8;
-          if (minDistRoads(kx, kz) > 4.0 && !isNearCityAutoHouse(kx, kz, 1.5)) {
-            placeSquareProp(cs.key, kx, kz, Math.atan2(mktTx, mktTz) + 0.4 * cs.side, cs.scale, true, false, -0.05);
+          const sp = sampleMktRoad(cs.d);
+          const kx = sp.x + sp.nx * cs.side * 10.6;
+          const kz = sp.z + sp.nz * cs.side * 10.6;
+          if (minDistRoads(kx, kz) > 4.2 && !isNearCityAutoHouse(kx, kz, 1.5)) {
+            placeSquareProp(cs.key, kx, kz, Math.atan2(sp.tx, sp.tz) + 0.35 * cs.side, cs.scale, true, false, -0.05);
           }
         }
 
-        // Pazar Yeri Aydinlatmasi: yurume yolunun iki yaninda duzenli fenerler (sicak isikli)
-        const mktLampDists = [8.0, 24.0, 40.0, 56.0, 69.0];
+        // Pazar Yeri Aydinlatmasi: yeni capraz cadde boyunca iki yanda duzenli fenerler
+        const mktLampDists = [10.0, 26.0, 42.0, 68.0, 84.0, 100.0];
         for (let li = 0; li < mktLampDists.length; li++) {
           const d = mktLampDists[li];
+          const sp = sampleMktRoad(d);
           const side = (li % 2 === 0) ? 1 : -1;
-          const lx = mktStart.x + mktTx * d + mktNx * side * 4.35;
-          const lz = mktStart.z + mktTz * d + mktNz * side * 4.35;
-          if (Math.hypot(lx - PX, lz - PZ) < PR_M + 2.5) continue;
+          const lx = sp.x + sp.nx * side * 4.25;
+          const lz = sp.z + sp.nz * side * 4.25;
+          if (Math.hypot(lx - PX, lz - PZ) < PR_M + 2.2) continue;
           if (minDistRoads(lx, lz) < 3.1) continue;
-          const rotY = Math.atan2(-mktNx * side, -mktNz * side);
+          const rotY = Math.atan2(-sp.nx * side, -sp.nz * side);
           const isDouble = (li === 0 || li === mktLampDists.length - 1);
           placeSquareProp(isDouble ? "double_lamp" : "street_lamp", lx, lz, rotY, 1.25, false, isDouble, -0.05);
           _extraLampPositions.push({ x: lx, z: lz, h: 3.92 });
@@ -10271,6 +10467,15 @@
               if (getTerrainSlope(tx, tz) > 0.64) continue;
               if (isNearCityAutoHouse(tx, tz, 1.8)) continue;
               if (minDistToHouseSpurs(tx, tz) < 1.85) continue;
+              // Pazar caddesi tezgah seridinde agac cikmasin
+              let inMarketStrip = false;
+              const _mktPtsT = cityRoadPaths[7];
+              for (let mi = 0; mi < _mktPtsT.length - 1; mi++) {
+                if (distPtSeg(tx, tz, _mktPtsT[mi][0], _mktPtsT[mi][1], _mktPtsT[mi + 1][0], _mktPtsT[mi + 1][1]) < 10.5) {
+                  inMarketStrip = true; break;
+                }
+              }
+              if (inMarketStrip) continue;
 
               // Sokak lambalarina ve diger agaclara cakismasin
               let blocked = false;
