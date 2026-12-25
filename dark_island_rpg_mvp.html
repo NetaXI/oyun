@@ -2689,7 +2689,7 @@
   scene.add(fillLight);
 
   dirLight.castShadow = true;
-  dirLight.shadow.mapSize.set(4096, 4096);
+  dirLight.shadow.mapSize.set(2048, 2048);
   dirLight.shadow.camera.near = 150;
   dirLight.shadow.camera.far = 1250;
   dirLight.shadow.bias = -0.0005;
@@ -9643,11 +9643,18 @@
         const g = new THREE.Group();
         g.position.set(x, y, z);
         g.rotation.y = rotY;
+        const _noShadowSet = (
+          modelKey === "psx_prop_barrel" || modelKey === "barrel_stack" ||
+          modelKey === "psx_prop_wooden_crate" || modelKey === "psx_prop_flour_sack" ||
+          modelKey === "psx_prop_grain_sack" || modelKey === "psx_prop_loaf_basket" ||
+          modelKey === "psx_prop_pumpkins" || modelKey === "psx_prop_honey_crock" ||
+          modelKey === "psx_prop_hay_bale" || modelKey === "street_lamp"
+        );
         const parts = getModelParts(modelKey);
         for (let i = 0; i < parts.length; i++) {
           const m = new THREE.Mesh(parts[i].geo, parts[i].mat);
           m.scale.set(scale, scale, scale);
-          m.castShadow = true;
+          m.castShadow = !_noShadowSet;
           m.receiveShadow = true;
           g.add(m);
         }
@@ -9749,10 +9756,13 @@
           const embers = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 0), _brazierEmberMat);
           embers.scale.set(1.0, 0.38, 1.0); embers.position.y = 1.52;
           const flameGroup = new THREE.Group();
+          flameGroup.userData.dynamic = true;
           flameGroup.position.y = 1.62;
           const fOuter = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.72, 6), _brazierFlameMat);
+          fOuter.userData.dynamic = true;
           fOuter.position.y = 0.28;
           const fInner = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.48, 5), _brazierCoreMat);
+          fInner.userData.dynamic = true;
           fInner.position.y = 0.20;
           flameGroup.add(fOuter, fInner);
 
@@ -9762,11 +9772,8 @@
           // Gercek ayak izi OBB carpismasi
           registerSquareHitbox(g, x, y, z, rotY, [{ minY: 0.0, maxY: 1.65 }], false);
 
-          // Gece dongusunde sicak #FF8C3B isik yayan PointLight (torchLights dongusune bagli)
-          const ptLight = new THREE.PointLight(0xff8c3b, 1.85, 24, 1.5);
-          ptLight.position.set(x, y + 2.05, z);
-          scene.add(ptLight);
-          torchLights.push({ light: ptLight, flame: flameGroup, baseInt: 1.85, phase: x * 0.21 + z * 0.31 });
+          // Gece dongusunde sicak #FF8C3B isik (havuzlu dinamik PointLight - ekstra shader yuku yok)
+          _extraLampPositions.push({ x: x, z: z, h: 2.05, color: 0xff8c3b, flame: flameGroup, skipCore: true });
         }
 
         function placeWaterTrough(x, z, rotY) {
@@ -9969,7 +9976,7 @@
           const lz = PZ + Math.sin(baseA) * lr;
           if (minDistRoads(lx, lz) < 4.0) continue;
           const rotY = Math.atan2(PX - lx, PZ - lz);
-          placeSquareProp("double_lamp", lx, lz, rotY, 1.25, false, true, -0.05);
+          placeSquareProp("double_lamp", lx, lz, rotY, 1.25, false, false, -0.05);
           _extraLampPositions.push({ x: lx, z: lz, h: 3.92 });
         }
 
@@ -10111,7 +10118,7 @@
           if (minDistRoads(lx, lz) < 3.1) continue;
           const rotY = Math.atan2(-sp.nx * side, -sp.nz * side);
           const isDouble = (li === 0 || li === mktLampDists.length - 1);
-          placeSquareProp(isDouble ? "double_lamp" : "street_lamp", lx, lz, rotY, 1.25, false, isDouble, -0.05);
+          placeSquareProp(isDouble ? "double_lamp" : "street_lamp", lx, lz, rotY, 1.25, false, false, -0.05);
           _extraLampPositions.push({ x: lx, z: lz, h: 3.92 });
         }
       })();
@@ -10310,13 +10317,16 @@
           }
         }
 
-        // Meydan ve Pazar fenerlerine de gece alev/hale gorseli ve dinamik isik havuzu ekle
+        // Meydan, Pazar ve Ates Canaklarina gece alev/hale gorseli ve dinamik isik havuzu ekle
         for (let ei = 0; ei < _extraLampPositions.length; ei++) {
           const ep = _extraLampPositions[ei];
           const ly = getTerrainY(ep.x, ep.z) - 0.05 + ep.h;
-          const core = new THREE.Mesh(coreGeo, coreMat);
-          core.position.set(ep.x, ly, ep.z);
-          lampGlowGroup.add(core);
+          let core = null;
+          if (!ep.skipCore) {
+            core = new THREE.Mesh(coreGeo, coreMat);
+            core.position.set(ep.x, ly, ep.z);
+            lampGlowGroup.add(core);
+          }
           const halo = new THREE.Sprite(haloMat);
           halo.position.set(ep.x, ly, ep.z);
           halo.scale.set(2.05, 2.05, 1.0);
@@ -10324,6 +10334,8 @@
           roadLampAnchors.push({
             x: ep.x, ly: ly, z: ep.z,
             core: core, halo: halo,
+            flame: ep.flame || null,
+            color: ep.color || 0xffa43c,
             phase: ep.x * 0.21 + ep.z * 0.31
           });
         }
@@ -10396,41 +10408,58 @@
           }
         }
 
-        // En yakin 10 sokak/pazar/ev-yolu isigini gercek PointLight ile aydinlatan performansli isik havuzu
-        const LAMP_POOL_SIZE = 10;
+        // En yakin 6 sokak/pazar/ates-canagi isigini gercek PointLight ile aydinlatan sifir-tahsisli performans havuzu
+        const LAMP_POOL_SIZE = 6;
         const lampLightPool = [];
+        const _topIdx = new Int32Array(LAMP_POOL_SIZE);
+        const _topDsq = new Float32Array(LAMP_POOL_SIZE);
+        const _topFlk = new Float32Array(LAMP_POOL_SIZE);
         for (let pi = 0; pi < LAMP_POOL_SIZE; pi++) {
-          const pl = new THREE.PointLight(0xffa43c, 0.0, 25, 1.6);
+          const pl = new THREE.PointLight(0xffa43c, 0.0, 24, 1.55);
           pl.position.set(0, -200, 0);
           scene.add(pl);
           lampLightPool.push(pl);
         }
         window._updateRoadStreetLamps = function (wt, nightFac, playerPos) {
-          if (!roadLampAnchors.length) return;
+          const n = roadLampAnchors.length;
+          if (!n) return;
           haloMat.opacity = 0.08 + 0.56 * nightFac;
           coreMat.opacity = 0.35 + 0.62 * nightFac;
           const px = playerPos ? playerPos.x : PX;
           const pz = playerPos ? playerPos.z : PZ;
-          const cands = [];
-          for (let i = 0; i < roadLampAnchors.length; i++) {
+          for (let pi = 0; pi < LAMP_POOL_SIZE; pi++) { _topIdx[pi] = -1; _topDsq[pi] = 7225.0; }
+          for (let i = 0; i < n; i++) {
             const lp = roadLampAnchors[i];
-            const flick = 0.90 + 0.10 * Math.sin(wt * 6.4 + lp.phase) + 0.05 * Math.sin(wt * 11.7 + lp.phase * 1.6);
-            lp.core.scale.setScalar(0.76 + 0.28 * nightFac * flick);
-            const hs = (1.05 + 0.92 * nightFac) * flick;
-            lp.halo.scale.set(hs, hs, 1.0);
             const dx = lp.x - px, dz = lp.z - pz;
             const dSq = dx * dx + dz * dz;
-            if (dSq < 7225) cands.push({ lp: lp, dSq: dSq, flick: flick });
+            if (dSq < 12100) {
+              const flick = 0.90 + 0.10 * Math.sin(wt * 6.4 + lp.phase) + 0.05 * Math.sin(wt * 11.7 + lp.phase * 1.6);
+              if (lp.core) lp.core.scale.setScalar(0.76 + 0.28 * nightFac * flick);
+              if (lp.flame) lp.flame.scale.setScalar(0.84 + 0.28 * nightFac * flick);
+              const hs = (1.05 + 0.92 * nightFac) * flick;
+              lp.halo.scale.set(hs, hs, 1.0);
+              if (dSq < _topDsq[LAMP_POOL_SIZE - 1]) {
+                let pos = LAMP_POOL_SIZE - 1;
+                while (pos > 0 && dSq < _topDsq[pos - 1]) {
+                  _topDsq[pos] = _topDsq[pos - 1];
+                  _topIdx[pos] = _topIdx[pos - 1];
+                  _topFlk[pos] = _topFlk[pos - 1];
+                  pos--;
+                }
+                _topDsq[pos] = dSq; _topIdx[pos] = i; _topFlk[pos] = flick;
+              }
+            }
           }
-          cands.sort(function (a, b) { return a.dSq - b.dSq; });
           for (let pi = 0; pi < LAMP_POOL_SIZE; pi++) {
             const pl = lampLightPool[pi];
-            if (pi < cands.length) {
-              const c = cands[pi];
-              const dist = Math.sqrt(c.dSq);
-              const distFade = dist < 60 ? 1.0 : Math.max(0.0, (85.0 - dist) / 25.0);
-              pl.position.set(c.lp.x, c.lp.ly, c.lp.z);
-              pl.intensity = (0.28 + 1.85 * nightFac) * c.flick * distFade;
+            const idx = _topIdx[pi];
+            if (idx >= 0) {
+              const lp = roadLampAnchors[idx];
+              const dist = Math.sqrt(_topDsq[pi]);
+              const distFade = dist < 55 ? 1.0 : Math.max(0.0, (85.0 - dist) / 30.0);
+              pl.color.setHex(lp.color || 0xffa43c);
+              pl.position.set(lp.x, lp.ly, lp.z);
+              pl.intensity = (0.30 + 1.90 * nightFac) * _topFlk[pi] * distFade;
             } else {
               pl.intensity = 0.0;
             }
@@ -10599,6 +10628,55 @@
       if (typeof window.__onPlacementAssetsReady === "function") {
         window.__onPlacementAssetsReady();
       }
+      // PERFORMANS OPTIMIZASYONU: squareGroup icindeki tekrar eden statik prop/tezgah/fenerleri InstancedMesh olarak birlestir
+      (function batchSquareGroupToInstanced() {
+        squareGroup.updateMatrixWorld(true);
+        const buckets = new Map();
+        const staticMeshes = [];
+        squareGroup.traverse(function (obj) {
+          if (!obj.isMesh || obj.isInstancedMesh) return;
+          if (obj.userData && obj.userData.dynamic) return;
+          if (obj.parent && obj.parent.userData && obj.parent.userData.dynamic) return;
+          staticMeshes.push(obj);
+          const key = obj.geometry.uuid + "|" + obj.material.uuid + "|" + (obj.castShadow ? "1" : "0");
+          let arr = buckets.get(key);
+          if (!arr) { arr = []; buckets.set(key, arr); }
+          arr.push(obj);
+        });
+        const instGroup = new THREE.Group();
+        instGroup.name = "squareInstancedBatch";
+        let batchedCount = 0;
+        let instMeshCount = 0;
+        buckets.forEach(function (list) {
+          if (list.length < 2) {
+            list[0].matrixAutoUpdate = false;
+            list[0].updateMatrix();
+            return;
+          }
+          const sample = list[0];
+          const im = new THREE.InstancedMesh(sample.geometry, sample.material, list.length);
+          im.castShadow = sample.castShadow;
+          im.receiveShadow = sample.receiveShadow;
+          im.frustumCulled = false;
+          for (let i = 0; i < list.length; i++) {
+            im.setMatrixAt(i, list[i].matrixWorld);
+            if (list[i].parent) list[i].parent.remove(list[i]);
+          }
+          im.instanceMatrix.needsUpdate = true;
+          im.matrixAutoUpdate = false;
+          im.updateMatrix();
+          instGroup.add(im);
+          batchedCount += list.length;
+          instMeshCount++;
+        });
+        // Bos kalan wrapper Group'lari temizle
+        for (let ci = squareGroup.children.length - 1; ci >= 0; ci--) {
+          const ch = squareGroup.children[ci];
+          if (ch.isGroup && ch.children.length === 0) squareGroup.remove(ch);
+        }
+        squareGroup.add(instGroup);
+      })();
+
       _enforceOpaqueMatte(squareGroup);
       _enableRadialFog(squareGroup);
     })();
