@@ -88,6 +88,9 @@
   .map-caption {
     font-size: 10px; color: #c7b698; letter-spacing: 0.8px;
   }
+  .map-version {
+    font-size: 10px; color: #9c8a6e; letter-spacing: 0.6px;
+  }
 
   /* Top-center lock & audio toolbar */
   #hud-top-center {
@@ -777,6 +780,7 @@
   <div id="hud-map" class="hud-panel">
     <canvas id="minimap-canvas" width="124" height="124"></canvas>
     <div class="map-caption">MİNİ HARİTA</div>
+    <div id="map-version" class="map-version">Sürüm 2</div>
   </div>
 
   <div id="hud-top-center">
@@ -3408,7 +3412,7 @@
     // 1-4. Ada agaclari, calilar ve yerdeki dal parcalari gercek 3B GLB (NATURE_GLB_PACK) InstancedMesh ile yuklenir
 
     // 5. Yosunlu kayalar (-0.2m kok payi)
-    attempts = 0;
+    let attempts = 0;
     while (rocks.length < 620 && attempts < 14000) {
       attempts++;
       const x = (rand() - 0.5) * (ISLAND_DATA.worldW - 30);
@@ -10507,11 +10511,12 @@
       }
       // PERFORMANS OPTIMIZASYONU: squareGroup icindeki tekrar eden statik prop/tezgah/fenerleri InstancedMesh olarak birlestir
       (function batchSquareGroupToInstanced() {
+        try {
         squareGroup.updateMatrixWorld(true);
         const buckets = new Map();
         const staticMeshes = [];
         squareGroup.traverse(function (obj) {
-          if (!obj.isMesh || obj.isInstancedMesh) return;
+          if (!obj.isMesh || obj.isInstancedMesh || !obj.geometry || !obj.material || Array.isArray(obj.material)) return;
           if (obj.userData && obj.userData.dynamic) return;
           if (obj.parent && obj.parent.userData && obj.parent.userData.dynamic) return;
           staticMeshes.push(obj);
@@ -10552,6 +10557,7 @@
           if (ch.isGroup && ch.children.length === 0) squareGroup.remove(ch);
         }
         squareGroup.add(instGroup);
+        } catch (err) { console.error("[batchSquareGroupToInstanced]", err); }
       })();
 
       _enforceOpaqueMatte(squareGroup);
@@ -10567,13 +10573,14 @@
       // - Rastgele Y (0-360), Olcek (0.80x-1.25x), -0.20m zemin gomme
       // =====================================================================
       (function populateIslandNatureGLB() {
+        try {
         const texLoaderNat = new THREE.TextureLoader();
         const natTexCache = {};
         function getNatTex(tkey) {
           if (!tkey) return null;
           if (!natTexCache[tkey]) {
             const tx = texLoaderNat.load(NATURE_GLB_PACK.tex[tkey]);
-            tx.colorSpace = THREE.SRGBColorSpace;
+            tx.encoding = THREE.sRGBEncoding;
             tx.wrapS = THREE.RepeatWrapping;
             tx.wrapT = THREE.RepeatWrapping;
             tx.magFilter = THREE.NearestFilter;
@@ -10973,6 +10980,7 @@
             for (let j = 0; j < ms.length; j++) ms[j].visible = show;
           }
         };
+        } catch (err) { console.error("[populateIslandNatureGLB]", err); }
       })();
     })();
   })();
