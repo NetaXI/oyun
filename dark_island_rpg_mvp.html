@@ -1,19 +1,26 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="tr" style="background:#000000;color-scheme:dark;">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
 <title>Dark Island RPG — 3D MVP Prototip</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { background: #000000; color: #e8dcc4; }
+</style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
+  :root { color-scheme: dark; scrollbar-color: #3a3022 #000000; }
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
   html, body {
     width: 100%; height: 100%; overflow: hidden;
-    background: #14171c; color: #e8dcc4;
+    background: #000000; color: #e8dcc4;
     font-family: Georgia, "Times New Roman", serif;
   }
-  #game-container { position: relative; width: 100%; height: 100%; }
-  canvas#three-canvas { display: block; width: 100%; height: 100%; }
+  #game-container { position: relative; width: 100%; height: 100%; background: #000000; }
+  canvas#three-canvas { display: block; width: 100%; height: 100%; background: #000000; }
 
   /* Old-school dark fantasy HUD */
   .hud-panel {
@@ -103,7 +110,7 @@
   }
   #toast.visible { opacity: 1; }
 
-  /* Bottom-center 2-slot Skill bar */
+  /* Bottom-center 3-slot Skill bar */
   #skill-bar {
     position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
     display: flex; gap: 10px; z-index: 12; pointer-events: auto;
@@ -738,7 +745,7 @@
 
 </style>
 </head>
-<body>
+<body style="background:#000000;">
 <div id="game-container">
   <canvas id="three-canvas"></canvas>
   <div id="damage-layer"></div>
@@ -801,6 +808,10 @@
         <path d="M14 14V23" stroke="#d1baff" stroke-width="1.5" stroke-dasharray="2 2"/>
       </svg>
       <span class="skill-cd" id="skill-2-cd"></span>
+    </button>
+    <button type="button" id="skill-3" class="skill-slot empty" title="3. Yetenek (3) - Boş slot" aria-label="3. yetenek slotu (boş)">
+      <span class="skill-key">3</span>
+      <span class="skill-cd" id="skill-3-cd"></span>
     </button>
   </div>
 
@@ -1293,6 +1304,8 @@
   const s1Dot2 = document.getElementById("s1-dot-2");
   const skill2Btn = document.getElementById("skill-2");
   const skill2CdEl = document.getElementById("skill-2-cd");
+  const skill3Btn = document.getElementById("skill-3");
+  const skill3CdEl = document.getElementById("skill-3-cd");
   const lockIndicator = document.getElementById("lock-indicator");
   const toastEl = document.getElementById("toast");
 
@@ -2172,6 +2185,13 @@
   skill2Btn.addEventListener("click", function (e) {
     e.stopPropagation();
     castSkill2();
+  });
+  function castSkill3() {
+    // 3. yetenek slotu su an bos
+  }
+  skill3Btn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    castSkill3();
   });
 
   function playClick() {
@@ -5127,6 +5147,7 @@
     if (e.code === "KeyQ") usePotion();
     if (e.code === "Digit1" || e.code === "Numpad1") castSkill1();
     if (e.code === "Digit2" || e.code === "Numpad2") castSkill2();
+    if (e.code === "Digit3" || e.code === "Numpad3") castSkill3();
     if ((e.code === "AltLeft" || e.code === "AltRight") && !e.repeat) {
       e.preventDefault();
       if (document.pointerLockElement === canvas && document.exitPointerLock) {
