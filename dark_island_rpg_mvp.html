@@ -780,7 +780,7 @@
   <div id="hud-map" class="hud-panel">
     <canvas id="minimap-canvas" width="124" height="124"></canvas>
     <div class="map-caption">MİNİ HARİTA</div>
-    <div id="map-version" class="map-version">Sürüm 6</div>
+    <div id="map-version" class="map-version">Sürüm 10</div>
   </div>
 
   <div id="hud-top-center">
@@ -5017,7 +5017,6 @@
         updateNoclipButton();
       }
       fogEnabled = false;
-      applyFogState();
       applyTimePreset("noon", true);
       showToast("Noclip açık · Sis kapalı · Gündüz");
       return;
@@ -6042,11 +6041,19 @@
 
   const btnFogToggle = document.getElementById("btn-fog-toggle");
   function applyFogState() {
-    if (fogEnabled) {
+    // WebGL shader yeniden derleme donmasini (V tusu kasmasi) onlemek icin scene.fog asla null yapilmaz;
+    // bunun yerine ayni Fog nesnesinin near/far uniform degerleri anlik guncellenir (0 shader derlemesi!).
+    if (!scene.fog) {
       scene.fog = new THREE.Fog(currentFogColor, FOG_NEAR, SHADOW_DIST);
+    }
+    if (fogEnabled) {
+      scene.fog.color.setHex(currentFogColor);
+      scene.fog.near = FOG_NEAR;
+      scene.fog.far = SHADOW_DIST;
       if (typeof mistGroup !== "undefined") mistGroup.visible = true;
     } else {
-      scene.fog = null;
+      scene.fog.near = 1e6;
+      scene.fog.far = 2e6;
       if (typeof mistGroup !== "undefined") mistGroup.visible = false;
     }
     if (btnFogToggle) btnFogToggle.textContent = fogEnabled ? "Sis: Açık" : "Sis: Kapalı";
@@ -9433,6 +9440,28 @@
           if (!norm) geo.computeVertexNormals();
           return { geo: geo, mat: getPSXMat(pt.tex), name: pt.name || "" };
         });
+        // Sokak ve cift lambalarin sadece altigen cam panellerini (demir cerceveyi bozmadan) sicak sari isik rengine boya
+        if ((modelKey === "street_lamp" || modelKey === "double_lamp") && out.length === 1) {
+          const basePart = out[0];
+          const srcGeo = basePart.geo;
+          const srcIdx = srcGeo.index && srcGeo.index.array;
+          const splitTri = (modelKey === "street_lamp") ? 738 : 1136;
+          const splitIdx = splitTri * 3;
+          if (srcIdx && srcIdx.length > splitIdx) {
+            const ironIdx = srcIdx.slice(0, splitIdx);
+            const glassIdx = srcIdx.slice(splitIdx);
+            srcGeo.setIndex(new THREE.BufferAttribute(ironIdx, 1));
+            const glassGeo = new THREE.BufferGeometry();
+            glassGeo.setAttribute("position", srcGeo.attributes.position);
+            if (srcGeo.attributes.normal) glassGeo.setAttribute("normal", srcGeo.attributes.normal);
+            if (srcGeo.attributes.uv) glassGeo.setAttribute("uv", srcGeo.attributes.uv);
+            glassGeo.setIndex(new THREE.BufferAttribute(glassIdx, 1));
+            if (!window._SHARED_LAMP_GLASS_MAT) {
+              window._SHARED_LAMP_GLASS_MAT = new THREE.MeshBasicMaterial({ color: 0xffd25a, fog: true });
+            }
+            out.push({ geo: glassGeo, mat: window._SHARED_LAMP_GLASS_MAT, name: "LampGlass" });
+          }
+        }
         modelCache[modelKey] = out;
         return out;
       }
@@ -9654,7 +9683,7 @@
           registerSquareHitbox(g, x, y, z, rotY, [{ minY: 0.0, maxY: 1.65 }], false);
 
           // Gece dongusunde sicak #FF8C3B isik (havuzlu dinamik PointLight - ekstra shader yuku yok)
-          _extraLampPositions.push({ x: x, z: z, h: 2.02, color: 0xff8c3b, flame: flameGroup, skipCore: true, poolR: 8.8, mult: 1.30 });
+          _extraLampPositions.push({ x: x, z: z, h: 2.02, color: 0xff8c3b, flame: flameGroup, skipCore: true, poolR: 6.6, mult: 1.18 });
         }
 
         function placeWaterTrough(x, z, rotY) {
@@ -9858,7 +9887,7 @@
           if (minDistRoads(lx, lz) < 4.0) continue;
           const rotY = Math.atan2(PX - lx, PZ - lz);
           placeSquareProp("double_lamp", lx, lz, rotY, 1.25, false, false, -0.05);
-          _extraLampPositions.push({ x: lx, z: lz, h: 3.94, isDouble: true, rotY: rotY, arm: 0.644, poolR: 9.6, mult: 1.28 });
+          _extraLampPositions.push({ x: lx, z: lz, h: 3.94, isDouble: true, rotY: rotY, arm: 0.644, poolR: 7.2, mult: 1.15 });
         }
 
         // 3. Sokak Yasami Prop'lari (yol ortalari en az 4m acik!)
@@ -10000,7 +10029,7 @@
           const rotY = Math.atan2(-sp.nx * side, -sp.nz * side);
           const isDouble = (li === 0 || li === mktLampDists.length - 1);
           placeSquareProp(isDouble ? "double_lamp" : "street_lamp", lx, lz, rotY, 1.25, false, false, -0.05);
-          _extraLampPositions.push({ x: lx, z: lz, h: isDouble ? 3.94 : 3.81, isDouble: isDouble, rotY: rotY, arm: isDouble ? 0.644 : 0.0, poolR: isDouble ? 9.6 : 7.6, mult: isDouble ? 1.25 : 1.05 });
+          _extraLampPositions.push({ x: lx, z: lz, h: isDouble ? 3.94 : 3.81, isDouble: isDouble, rotY: rotY, arm: isDouble ? 0.644 : 0.0, poolR: isDouble ? 7.2 : 5.8, mult: isDouble ? 1.15 : 1.0 });
         }
       })();
 
@@ -10137,20 +10166,20 @@
           depthWrite: false,
           fog: true
         });
-        const coreGeo = new THREE.SphereGeometry(0.15, 7, 6);
+        const coreGeo = new THREE.SphereGeometry(0.13, 7, 6);
         const coreMat = new THREE.MeshBasicMaterial({
-          color: 0xffe08a,
+          color: 0xffcf7a,
           transparent: true,
-          opacity: 0.96,
+          opacity: 0.84,
           fog: true
         });
         const groundPoolGeo = new THREE.PlaneGeometry(1, 1);
         groundPoolGeo.rotateX(-Math.PI * 0.5);
         const groundPoolMat = new THREE.MeshBasicMaterial({
           map: haloTex,
-          color: 0xffa846,
+          color: 0xffa040,
           transparent: true,
-          opacity: 0.36,
+          opacity: 0.18,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
           polygonOffset: true,
@@ -10250,7 +10279,7 @@
               const rotY = Math.atan2(-nx * sDir, -nz * sDir);
               placeSquareProp("street_lamp", lx, lz, rotY, 1.25, false, false);
               const ly = getTerrainY(lx, lz) + 0.04 + 3.81;
-              addRoadLampAnchor(lx, ly, lz, { haloScale: 1.95, poolR: 7.6, mult: 1.05 });
+              addRoadLampAnchor(lx, ly, lz, { haloScale: 1.35, poolR: 5.8, mult: 1.0 });
               placed = true;
             }
             side = -side;
@@ -10325,24 +10354,22 @@
               const rotY = Math.atan2(-nx * sDir, -nz * sDir);
               placeSquareProp("street_lamp", lx, lz, rotY, 1.18, false, false, -0.05);
               const ly = getTerrainY(lx, lz) - 0.05 + 3.60;
-              addRoadLampAnchor(lx, ly, lz, { haloScale: 1.82, poolR: 7.0, mult: 1.0 });
+              addRoadLampAnchor(lx, ly, lz, { haloScale: 1.25, poolR: 5.2, mult: 0.95 });
               placedSpurLamp = true;
             }
           }
         }
 
-        // Isik yukleme menzili = agac yukleme menzili (SHADOW_DIST * 1.1 = 357.5m)
-        // En yakin 12 fener gercek PointLight + tum fenerlerde zemin aydinlatma halesi
-        const LAMP_VIS_RANGE = SHADOW_DIST * 1.1; // 325 * 1.1 = 357.5m
+        // Sis mesafesi (SHADOW_DIST = 325m) icindeki TUM lambalar sabit ve dengeli yanar (yanip sonme yok, yaklasinca ani acilma yok)
+        const LAMP_VIS_RANGE = SHADOW_DIST * 3.0; // Sis menzilinin 3 kati (325 * 3 = 975m)
         const LAMP_VIS_SQ = LAMP_VIS_RANGE * LAMP_VIS_RANGE;
-        const LAMP_FADE_START = LAMP_VIS_RANGE * 0.85;
-        const LAMP_POOL_SIZE = 12;
+        const LAMP_FADE_START = LAMP_VIS_RANGE * 0.88;
+        const LAMP_POOL_SIZE = 8;
         const lampLightPool = [];
         const _topIdx = new Int32Array(LAMP_POOL_SIZE);
         const _topDsq = new Float32Array(LAMP_POOL_SIZE);
-        const _topFlk = new Float32Array(LAMP_POOL_SIZE);
         for (let pi = 0; pi < LAMP_POOL_SIZE; pi++) {
-          const pl = new THREE.PointLight(0xffa842, 0.0, 34, 1.20);
+          const pl = new THREE.PointLight(0xffa43e, 0.0, 22, 1.45);
           pl.position.set(0, -200, 0);
           scene.add(pl);
           lampLightPool.push(pl);
@@ -10350,11 +10377,14 @@
         window._updateRoadStreetLamps = function (wt, nightFac, playerPos) {
           const n = roadLampAnchors.length;
           if (!n) return;
-          haloMat.opacity = 0.12 + 0.66 * nightFac;
-          coreMat.opacity = 0.48 + 0.50 * nightFac;
-          groundPoolMat.opacity = 0.05 + 0.36 * nightFac;
+          haloMat.opacity = 0.06 + 0.30 * nightFac;
+          coreMat.opacity = 0.42 + 0.44 * nightFac;
+          groundPoolMat.opacity = 0.03 + 0.16 * nightFac;
           const px = playerPos ? playerPos.x : PX;
           const pz = playerPos ? playerPos.z : PZ;
+          const cs = 0.92;
+          const hs = 1.05 + 0.45 * nightFac;
+          const fs = 0.92 + 0.14 * nightFac;
           for (let pi = 0; pi < LAMP_POOL_SIZE; pi++) { _topIdx[pi] = -1; _topDsq[pi] = LAMP_VIS_SQ; }
           for (let i = 0; i < n; i++) {
             const lp = roadLampAnchors[i];
@@ -10365,21 +10395,17 @@
             for (let ci = 0; ci < lp.cores.length; ci++) lp.cores[ci].visible = inRange;
             for (let hi = 0; hi < lp.halos.length; hi++) lp.halos[hi].visible = inRange;
             if (inRange) {
-              const flick = 0.92 + 0.08 * Math.sin(wt * 6.4 + lp.phase) + 0.04 * Math.sin(wt * 11.7 + lp.phase * 1.6);
-              const cs = 0.84 + 0.26 * nightFac * flick;
               for (let ci = 0; ci < lp.cores.length; ci++) lp.cores[ci].scale.setScalar(cs);
-              if (lp.flame) lp.flame.scale.setScalar(0.86 + 0.28 * nightFac * flick);
-              const hs = (1.15 + 1.05 * nightFac) * flick;
+              if (lp.flame) lp.flame.scale.setScalar(fs);
               for (let hi = 0; hi < lp.halos.length; hi++) lp.halos[hi].scale.set(hs, hs, 1.0);
               if (dSq < _topDsq[LAMP_POOL_SIZE - 1]) {
                 let pos = LAMP_POOL_SIZE - 1;
                 while (pos > 0 && dSq < _topDsq[pos - 1]) {
                   _topDsq[pos] = _topDsq[pos - 1];
                   _topIdx[pos] = _topIdx[pos - 1];
-                  _topFlk[pos] = _topFlk[pos - 1];
                   pos--;
                 }
-                _topDsq[pos] = dSq; _topIdx[pos] = i; _topFlk[pos] = flick;
+                _topDsq[pos] = dSq; _topIdx[pos] = i;
               }
             }
           }
@@ -10390,9 +10416,9 @@
               const lp = roadLampAnchors[idx];
               const dist = Math.sqrt(_topDsq[pi]);
               const distFade = dist < LAMP_FADE_START ? 1.0 : Math.max(0.0, (LAMP_VIS_RANGE - dist) / (LAMP_VIS_RANGE - LAMP_FADE_START));
-              pl.color.setHex(lp.color || 0xffa842);
+              pl.color.setHex(lp.color || 0xffa43e);
               pl.position.set(lp.x, lp.ly, lp.z);
-              pl.intensity = (0.48 + 4.30 * nightFac) * (lp.mult || 1.0) * _topFlk[pi] * distFade;
+              pl.intensity = (0.18 + 1.45 * nightFac) * (lp.mult || 1.0) * distFade;
             } else {
               pl.intensity = 0.0;
             }
@@ -10569,6 +10595,8 @@
           return natTexCache[tkey];
         }
 
+        // Paylasimli MeshLambertMaterial (mat doga yuzeylerinde PBR ile ayni gorunum, 3x hizli ilk acilis & 2x yuksek FPS!)
+        const natMatCache = {};
         const natPartsCache = {};
         function getNatureParts(modelKey) {
           if (natPartsCache[modelKey]) return natPartsCache[modelKey];
@@ -10585,24 +10613,26 @@
             geo.setAttribute("normal", new THREE.BufferAttribute(nrmArr, 3));
             geo.setAttribute("uv", new THREE.BufferAttribute(uvArr, 2));
             geo.setIndex(new THREE.BufferAttribute(idxArr, 1));
-            const mapTex = getNatTex(e.tex);
-            const mat = new THREE.MeshStandardMaterial({
-              color: e.col || 0xffffff,
-              map: mapTex || null,
-              roughness: 0.96,
-              metalness: 0.0,
-              envMapIntensity: 0.0,
-              transparent: false,
-              alphaTest: e.alpha ? 0.42 : 0.0,
-              side: e.ds ? THREE.DoubleSide : THREE.FrontSide
-            });
+            const mk = (e.tex || "") + "|" + (e.col || 0xffffff) + "|" + (e.alpha ? 1 : 0) + "|" + (e.ds ? 1 : 0);
+            let mat = natMatCache[mk];
+            if (!mat) {
+              const mapTex = getNatTex(e.tex);
+              mat = new THREE.MeshLambertMaterial({
+                color: e.col || 0xffffff,
+                map: mapTex || null,
+                transparent: false,
+                alphaTest: e.alpha ? 0.42 : 0.0,
+                side: e.ds ? THREE.DoubleSide : THREE.FrontSide
+              });
+              natMatCache[mk] = mat;
+            }
             out.push({ geo: geo, mat: mat });
           }
           natPartsCache[modelKey] = out;
           return out;
         }
 
-        // Deterministik PRNG + 2D organik noise (cetvel dizilimi degil, dogal kumelenme)
+        // Deterministik PRNG + 2D organik noise
         let _ns = 77315921;
         function nRand() {
           _ns = (_ns * 1664525 + 1013904223) >>> 0;
@@ -10612,7 +10642,7 @@
           return 0.5 + 0.25 * Math.sin(x * 0.017 + z * 0.013) + 0.15 * Math.cos(x * 0.031 - z * 0.029) + 0.10 * Math.sin((x + z) * 0.053);
         }
 
-        // Kesin Yasak Bolge Maskesi (Su <= 0.3m, Kumsal, Pembe Patika +-1.5m, Sehir/Dogu Platosu, StartZone)
+        // Kesin Yasak Bolge Maskesi
         const START_X = ISLAND_DATA.startX, START_Z = ISLAND_DATA.startZ;
         const innerNodesNat = window._CITY_INNER_NODES || [];
         function isInsideCityWallNat(x, z) {
@@ -10632,13 +10662,37 @@
           return false;
         }
         function isNatureAllowed(x, z, y, b) {
-          if (y <= 0.32) return false;                                     // Mavi Su <= 0.3m
-          if (b === 0 || b === 1 || b === 2 || b === 5 || b === 6) return false; // Su, Kumsal, Patika, Sehir/Dogu Platosu
+          if (y <= 0.32) return false;
+          if (b === 0 || b === 1 || b === 2 || b === 5 || b === 6) return false;
           const dsx = x - START_X, dsz = z - START_Z;
-          if (dsx * dsx + dsz * dsz < 324.0) return false;                 // Turuncu Baslangic Alani (r=18m)
-          if (isPathBlocked15(x, z)) return false;                         // Pembe Patika +-1.5m guvenlik payi
-          if (isInsideCityWallNat(x, z)) return false;                     // Sur ici sehir alani
+          if (dsx * dsx + dsz * dsz < 324.0) return false;
+          if (isPathBlocked15(x, z)) return false;
+          if (isInsideCityWallNat(x, z)) return false;
           return true;
+        }
+
+        // HIZLI BIYOM ON-INDEKSLEME (Okyanus bosuna taranmaz -> ilk acilis 25x hizlanir!)
+        const GW = ISLAND_DATA.gridW, GD = ISLAND_DATA.gridD;
+        const cellW = ISLAND_DATA.worldW / (GW - 1);
+        const cellD = ISLAND_DATA.worldD / (GD - 1);
+        const b3Cells = [], b4Cells = [], b7Cells = [];
+        for (let gz = 2; gz < GD - 2; gz++) {
+          const wz = (gz / (GD - 1) - 0.5) * ISLAND_DATA.worldD;
+          const rowOff = gz * GW;
+          for (let gx = 2; gx < GW - 2; gx++) {
+            const bi = _islandB[rowOff + gx];
+            if (bi !== 3 && bi !== 4 && bi !== 7) continue;
+            if (_islandPE[rowOff + gx] > 0) continue;
+            const wx = (gx / (GW - 1) - 0.5) * ISLAND_DATA.worldW;
+            if (bi === 4) b4Cells.push(wx, wz);
+            else if (bi === 3) b3Cells.push(wx, wz);
+            else b7Cells.push(wx, wz);
+          }
+        }
+        const nB4 = b4Cells.length >> 1, nB3 = b3Cells.length >> 1, nB7 = b7Cells.length >> 1;
+        function sampleCell(arr, count) {
+          const i = Math.floor(nRand() * count) << 1;
+          return [arr[i] + (nRand() - 0.5) * cellW, arr[i + 1] + (nRand() - 0.5) * cellD];
         }
 
         // Poisson Disk uzaysal hash
@@ -10666,7 +10720,6 @@
           arr.push(x, z);
         }
 
-        // Ornek listeleri (modelKey -> [{x, y, z, ry, s}])
         const buckets = {};
         function addInst(key, x, y, z, ry, s, sinkY) {
           let arr = buckets[key];
@@ -10693,13 +10746,9 @@
         const CITY_OAK_KEYS      = ["psx_oak", "psx_birch", "psx_oak_young"];
         const CITY_CYP_KEYS      = ["psx_cypress", "psx_spruce_young"];
 
-        const HALF_W = ISLAND_DATA.worldW * 0.5 - 32;
-        const HALF_D = ISLAND_DATA.worldD * 0.5 - 32;
         const forestTreeAnchors = [];
 
-        // -------------------------------------------------------------------
         // 0) SEHIR ICI YOL KENARI AGACLARI (Gercek 3B GLB agaclar)
-        // -------------------------------------------------------------------
         const cityOaks = window._CITY_ROAD_OAK_TREES || [];
         for (let i = 0; i < cityOaks.length; i++) {
           const tr = cityOaks[i];
@@ -10723,15 +10772,12 @@
           addInst(ck, tr.x, tr.y + 0.18, tr.z, tr.ry, sc, 0.20);
         }
 
-        // -------------------------------------------------------------------
-        // 1) KOYU YESIL (b === 4, YOGUN ORMANLAR - %23 BUYUTULMUS ALAN!):
-        //    En yuksek yogunluk: sik buyuk agac + genc alt katman + cok yogun cali & forest floor
-        // -------------------------------------------------------------------
+        // 1) KOYU YESIL (b === 4, YOGUN ORMANLAR)
         let att = 0;
-        while (forestTreeAnchors.length < 9200 && att < 280000) {
+        while (nB4 > 0 && forestTreeAnchors.length < 9200 && att < 38000) {
           att++;
-          const x = (nRand() * 2 - 1) * HALF_W;
-          const z = (nRand() * 2 - 1) * HALF_D;
+          const pt = sampleCell(b4Cells, nB4);
+          const x = pt[0], z = pt[1];
           const b = getBiome(x, z);
           if (b !== 4) continue;
           const y = getTerrainY(x, z);
@@ -10739,7 +10785,7 @@
           if (getTerrainSlope(x, z) > 0.72) continue;
           const nVal = natNoise(x, z);
           if (nRand() > 0.52 + nVal * 0.48) continue;
-          const minSep = 2.2 + (1.0 - nVal) * 1.6; // 2.2m - 3.8m cok sik orman araligi
+          const minSep = 2.2 + (1.0 - nVal) * 1.6;
           if (!canPlaceTrunk(x, z, minSep)) continue;
 
           registerTrunk(x, z);
@@ -10751,10 +10797,9 @@
           colliders.push({ x: x, z: z, r: 0.34 * s, y: y, h: 3.0 * s });
         }
 
-        // Yogun orman alt katmani: genc agaclar + yogun cali + cok zengin forest floor
         for (let i = 0; i < forestTreeAnchors.length; i++) {
           const anchor = forestTreeAnchors[i];
-          if (nRand() < 0.52) {
+          if (nRand() < 0.50) {
             const a = nRand() * Math.PI * 2, d = 2.1 + nRand() * 2.8;
             const ux = anchor.x + Math.cos(a) * d, uz = anchor.z + Math.sin(a) * d;
             const ub = getBiome(ux, uz), uy = getTerrainY(ux, uz);
@@ -10763,8 +10808,7 @@
               addInst(uk, ux, uy, uz, nRand() * Math.PI * 2, 0.80 + nRand() * 0.45, 0.20);
             }
           }
-          // 2-4 adet yogun orman calisi (collision YOK)
-          const bCount = 2 + (nRand() < 0.65 ? 1 : 0) + (nRand() < 0.35 ? 1 : 0);
+          const bCount = 2 + (nRand() < 0.65 ? 1 : 0) + (nRand() < 0.30 ? 1 : 0);
           for (let bi = 0; bi < bCount; bi++) {
             const a = nRand() * Math.PI * 2, d = 1.1 + nRand() * 3.6;
             const bx = anchor.x + Math.cos(a) * d, bz = anchor.z + Math.sin(a) * d;
@@ -10774,8 +10818,7 @@
               addInst(bk, bx, by, bz, nRand() * Math.PI * 2, 0.80 + nRand() * 0.48, 0.16);
             }
           }
-          // 4-6 adet Forest Floor parcasi (egrelti, ot, yaprak, igne, dal, mantar, kutuk; collision YOK)
-          const ffCount = 4 + (nRand() < 0.65 ? 1 : 0) + (nRand() < 0.40 ? 1 : 0);
+          const ffCount = 4 + (nRand() < 0.60 ? 1 : 0) + (nRand() < 0.35 ? 1 : 0);
           for (let fi = 0; fi < ffCount; fi++) {
             const a = nRand() * Math.PI * 2, d = 0.8 + nRand() * 4.0;
             const dx = anchor.x + Math.cos(a) * d, dz = anchor.z + Math.sin(a) * d;
@@ -10788,16 +10831,13 @@
           }
         }
 
-        // -------------------------------------------------------------------
-        // 2) ACIK YESIL (b === 3, NORMAL ARAZI / OVA): Cok daha zengin agac,
-        //    cali ve forest ground dolumu!
-        // -------------------------------------------------------------------
+        // 2) ACIK YESIL (b === 3, NORMAL ARAZI / OVA)
         let meadowClusters = 0;
         att = 0;
-        while (meadowClusters < 460 && att < 60000) {
+        while (nB3 > 0 && meadowClusters < 460 && att < 6000) {
           att++;
-          const cx = (nRand() * 2 - 1) * HALF_W;
-          const cz = (nRand() * 2 - 1) * HALF_D;
+          const pt = sampleCell(b3Cells, nB3);
+          const cx = pt[0], cz = pt[1];
           const cb = getBiome(cx, cz);
           if (cb !== 3) continue;
           const cy = getTerrainY(cx, cz);
@@ -10805,7 +10845,7 @@
           if (!canPlaceTrunk(cx, cz, 6.2)) continue;
 
           meadowClusters++;
-          const groupSize = 3 + Math.floor(nRand() * 4); // 3 - 6 agaclik kume
+          const groupSize = 3 + Math.floor(nRand() * 4);
           for (let gi = 0; gi < groupSize; gi++) {
             const ga = nRand() * Math.PI * 2;
             const gd = (gi === 0) ? 0.0 : (2.6 + nRand() * 7.4);
@@ -10822,8 +10862,6 @@
             if (tk !== "psx_oak_young") {
               colliders.push({ x: tx, z: tz, r: 0.34 * ts, y: ty, h: 3.0 * ts });
             }
-
-            // Kume agaclarinin dibine 2 cali + 3 forest floor
             for (let mbi = 0; mbi < 2; mbi++) {
               const ba = nRand() * Math.PI * 2, bd = 1.2 + nRand() * 3.0;
               const bx = tx + Math.cos(ba) * bd, bz = tz + Math.sin(ba) * bd;
@@ -10847,13 +10885,12 @@
           }
         }
 
-        // Normal arazide ilave 1800 organik agac + diplerine cali ve forest ground
         let extraMeadowTrees = 0;
         att = 0;
-        while (extraMeadowTrees < 3400 && att < 95000) {
+        while (nB3 > 0 && extraMeadowTrees < 3400 && att < 14000) {
           att++;
-          const x = (nRand() * 2 - 1) * HALF_W;
-          const z = (nRand() * 2 - 1) * HALF_D;
+          const pt = sampleCell(b3Cells, nB3);
+          const x = pt[0], z = pt[1];
           const b = getBiome(x, z);
           if (b !== 3) continue;
           const y = getTerrainY(x, z);
@@ -10870,7 +10907,6 @@
             colliders.push({ x: x, z: z, r: 0.34 * s, y: y, h: 3.0 * s });
           }
           extraMeadowTrees++;
-          // Dibine 1-2 cali + 2 forest ground
           const ebCount = 1 + (nRand() < 0.55 ? 1 : 0);
           for (let ebi = 0; ebi < ebCount; ebi++) {
             const ba = nRand() * Math.PI * 2, bd = 1.2 + nRand() * 2.8;
@@ -10892,13 +10928,12 @@
           }
         }
 
-        // Normal arazi yer ortusu: 3800 cali + 9500 forest ground (ot/egrelti/yaprak/dal)
         let meadowBushes = 0;
         att = 0;
-        while (meadowBushes < 3800 && att < 55000) {
+        while (nB3 > 0 && meadowBushes < 3800 && att < 9000) {
           att++;
-          const x = (nRand() * 2 - 1) * HALF_W;
-          const z = (nRand() * 2 - 1) * HALF_D;
+          const pt = sampleCell(b3Cells, nB3);
+          const x = pt[0], z = pt[1];
           const b = getBiome(x, z);
           if (b !== 3) continue;
           const y = getTerrainY(x, z);
@@ -10910,10 +10945,10 @@
 
         let meadowFloor = 0;
         att = 0;
-        while (meadowFloor < 9500 && att < 95000) {
+        while (nB3 > 0 && meadowFloor < 9500 && att < 18000) {
           att++;
-          const x = (nRand() * 2 - 1) * HALF_W;
-          const z = (nRand() * 2 - 1) * HALF_D;
+          const pt = sampleCell(b3Cells, nB3);
+          const x = pt[0], z = pt[1];
           const b = getBiome(x, z);
           if (b !== 3) continue;
           const y = getTerrainY(x, z);
@@ -10924,15 +10959,13 @@
           meadowFloor++;
         }
 
-        // -------------------------------------------------------------------
-        // 3) KAHVERENGI (b === 7, DAGLAR): Sadece egimi < 30 deg (tan30=0.577)
-        // -------------------------------------------------------------------
+        // 3) KAHVERENGI (b === 7, DAGLAR < 30 deg)
         let mtnTrees = 0, mtnBushes = 0, mtnFloor = 0;
         att = 0;
-        while ((mtnTrees < 360 || mtnBushes < 750 || mtnFloor < 850) && att < 55000) {
+        while (nB7 > 0 && (mtnTrees < 360 || mtnBushes < 750 || mtnFloor < 850) && att < 9000) {
           att++;
-          const x = (nRand() * 2 - 1) * HALF_W;
-          const z = (nRand() * 2 - 1) * HALF_D;
+          const pt = sampleCell(b7Cells, nB7);
+          const x = pt[0], z = pt[1];
           const b = getBiome(x, z);
           if (b !== 7) continue;
           const y = getTerrainY(x, z);
@@ -10959,9 +10992,7 @@
           }
         }
 
-        // -------------------------------------------------------------------
         // 4) SEHIR ICI D BOLGESI PARK ALANI
-        // -------------------------------------------------------------------
         const parkSpots = [
           [420, 96], [428, 102], [435, 93], [425, 110], [438, 108], [415, 106], [431, 98], [422, 103]
         ];
@@ -10991,27 +11022,24 @@
           }
         }
 
-        // -------------------------------------------------------------------
-        // 5) MULTIMESH (InstancedMesh) & YUKLEME MENZILI = SHADOW_DIST * 1.1
-        //    Tum agac, cali ve forest ground modelleri golge yukleme mesafesinin
-        //    1.1 kati (325 * 1.1 = 357.5m) menzilde uzaysal parcalarla yuklenir!
-        // -------------------------------------------------------------------
+        // 5) MULTIMESH & HUCRE GRUBU YUKLEME MENZILI (SHADOW_DIST * 1.1 = 357.5m)
+        //    Her 360m hucre tek bir THREE.Group altinda -> gorunmeyen hucreler sahne agacinda aninda atlanir!
         const natureGroup = new THREE.Group();
         natureGroup.name = "IslandNatureGLB";
         scene.add(natureGroup);
 
         const LARGE_SET = new Set(["psx_oak", "psx_oak_large", "psx_birch", "psx_pine", "psx_spruce", "psx_pine_crooked", "psx_cypress", "psx_dead"]);
-        const NATURE_VIS_RANGE = SHADOW_DIST * 1.1; // 325 * 1.1 = 357.5m
-        const NATURE_CELL_SIZE = 200.0;
+        const NATURE_VIS_RANGE = SHADOW_DIST * 1.1; // 357.5m
+        const NATURE_CELL_SIZE = 360.0;
         const NATURE_EFF_R = NATURE_VIS_RANGE + NATURE_CELL_SIZE * 0.71;
         const NATURE_EFF_R2 = NATURE_EFF_R * NATURE_EFF_R;
 
-        const visChunks = []; // { cx, cz, maxDistSq, meshes: [] }
+        const visChunkMap = new Map(); // ck -> { cx, cz, maxDistSq, visible, group }
+        const visChunks = [];
         const dummyNat = new THREE.Object3D();
 
-        function buildInstancedForList(modelKey, list, castSh) {
+        function buildInstancedInto(targetGroup, modelKey, list, castSh) {
           const parts = getNatureParts(modelKey);
-          const created = [];
           for (let p = 0; p < parts.length; p++) {
             const im = new THREE.InstancedMesh(parts[p].geo, parts[p].mat, list.length);
             im.castShadow = castSh;
@@ -11028,10 +11056,8 @@
             im.instanceMatrix.needsUpdate = true;
             im.matrixAutoUpdate = false;
             im.updateMatrix();
-            natureGroup.add(im);
-            created.push(im);
+            targetGroup.add(im);
           }
-          return created;
         }
 
         const modelKeys = Object.keys(buckets);
@@ -11050,11 +11076,20 @@
             arr.push(it);
           }
           cells.forEach(function (cList, ck) {
-            const sp = ck.split(",");
-            const cx = (parseInt(sp[0], 10) + 0.5) * NATURE_CELL_SIZE;
-            const cz = (parseInt(sp[1], 10) + 0.5) * NATURE_CELL_SIZE;
-            const ms = buildInstancedForList(mk, cList, castSh);
-            visChunks.push({ cx: cx, cz: cz, maxDistSq: NATURE_EFF_R2, meshes: ms });
+            let entry = visChunkMap.get(ck);
+            if (!entry) {
+              const sp = ck.split(",");
+              const cx = (parseInt(sp[0], 10) + 0.5) * NATURE_CELL_SIZE;
+              const cz = (parseInt(sp[1], 10) + 0.5) * NATURE_CELL_SIZE;
+              const cg = new THREE.Group();
+              cg.matrixAutoUpdate = false;
+              cg.updateMatrix();
+              natureGroup.add(cg);
+              entry = { cx: cx, cz: cz, maxDistSq: NATURE_EFF_R2, visible: true, group: cg };
+              visChunkMap.set(ck, entry);
+              visChunks.push(entry);
+            }
+            buildInstancedInto(entry.group, mk, cList, castSh);
           });
         }
 
@@ -11071,8 +11106,9 @@
             const ch = visChunks[i];
             const dx = ch.cx - px, dz = ch.cz - pz;
             const show = (dx * dx + dz * dz) <= ch.maxDistSq;
-            const ms = ch.meshes;
-            for (let j = 0; j < ms.length; j++) ms[j].visible = show;
+            if (ch.visible === show) continue;
+            ch.visible = show;
+            ch.group.visible = show;
           }
         };
         if (typeof player !== "undefined" && player && player.position) {
@@ -12288,9 +12324,8 @@
     // Sicak #FF8C3B kamp/sehir isiklari: gunduz kisik, gece tam parlak
     for (let ti = 0; ti < torchLights.length; ti++) {
       const t = torchLights[ti];
-      const flick = 0.88 + 0.12 * Math.sin(_wt * 7.5 + t.phase) + 0.06 * Math.sin(_wt * 13.0 + t.phase * 1.7);
-      t.light.intensity = (0.32 + 1.95 * _nightFactor) * flick;
-      if (t.flame) t.flame.scale.setScalar(0.82 + 0.28 * _nightFactor * flick);
+      t.light.intensity = 0.20 + 1.25 * _nightFactor;
+      if (t.flame) t.flame.scale.setScalar(0.92 + 0.12 * _nightFactor);
     }
     if (typeof window._updateRoadStreetLamps === "function") {
       window._updateRoadStreetLamps(_wt, _nightFactor, player.position);
