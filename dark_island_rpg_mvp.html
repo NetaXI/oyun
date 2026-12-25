@@ -780,7 +780,7 @@
   <div id="hud-map" class="hud-panel">
     <canvas id="minimap-canvas" width="124" height="124"></canvas>
     <div class="map-caption">MİNİ HARİTA</div>
-    <div id="map-version" class="map-version">Sürüm 5</div>
+    <div id="map-version" class="map-version">Sürüm 6</div>
   </div>
 
   <div id="hud-top-center">
@@ -9654,7 +9654,7 @@
           registerSquareHitbox(g, x, y, z, rotY, [{ minY: 0.0, maxY: 1.65 }], false);
 
           // Gece dongusunde sicak #FF8C3B isik (havuzlu dinamik PointLight - ekstra shader yuku yok)
-          _extraLampPositions.push({ x: x, z: z, h: 2.05, color: 0xff8c3b, flame: flameGroup, skipCore: true });
+          _extraLampPositions.push({ x: x, z: z, h: 2.02, color: 0xff8c3b, flame: flameGroup, skipCore: true, poolR: 8.8, mult: 1.30 });
         }
 
         function placeWaterTrough(x, z, rotY) {
@@ -9858,7 +9858,7 @@
           if (minDistRoads(lx, lz) < 4.0) continue;
           const rotY = Math.atan2(PX - lx, PZ - lz);
           placeSquareProp("double_lamp", lx, lz, rotY, 1.25, false, false, -0.05);
-          _extraLampPositions.push({ x: lx, z: lz, h: 3.92 });
+          _extraLampPositions.push({ x: lx, z: lz, h: 3.94, isDouble: true, rotY: rotY, arm: 0.644, poolR: 9.6, mult: 1.28 });
         }
 
         // 3. Sokak Yasami Prop'lari (yol ortalari en az 4m acik!)
@@ -10000,7 +10000,7 @@
           const rotY = Math.atan2(-sp.nx * side, -sp.nz * side);
           const isDouble = (li === 0 || li === mktLampDists.length - 1);
           placeSquareProp(isDouble ? "double_lamp" : "street_lamp", lx, lz, rotY, 1.25, false, false, -0.05);
-          _extraLampPositions.push({ x: lx, z: lz, h: 3.92 });
+          _extraLampPositions.push({ x: lx, z: lz, h: isDouble ? 3.94 : 3.81, isDouble: isDouble, rotY: rotY, arm: isDouble ? 0.644 : 0.0, poolR: isDouble ? 9.6 : 7.6, mult: isDouble ? 1.25 : 1.05 });
         }
       })();
 
@@ -10137,13 +10137,83 @@
           depthWrite: false,
           fog: true
         });
-        const coreGeo = new THREE.SphereGeometry(0.14, 7, 6);
+        const coreGeo = new THREE.SphereGeometry(0.15, 7, 6);
         const coreMat = new THREE.MeshBasicMaterial({
-          color: 0xffd37a,
+          color: 0xffe08a,
           transparent: true,
-          opacity: 0.94,
+          opacity: 0.96,
           fog: true
         });
+        const groundPoolGeo = new THREE.PlaneGeometry(1, 1);
+        groundPoolGeo.rotateX(-Math.PI * 0.5);
+        const groundPoolMat = new THREE.MeshBasicMaterial({
+          map: haloTex,
+          color: 0xffa846,
+          transparent: true,
+          opacity: 0.36,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+          fog: true
+        });
+        function makeGroundLightPool(wx, wz, radius) {
+          const gy = getTerrainY(wx, wz);
+          const gr = getTerrainGradient(wx, wz);
+          const gp = new THREE.Mesh(groundPoolGeo, groundPoolMat);
+          gp.position.set(wx, gy + 0.09, wz);
+          gp.scale.set(radius * 2, 1, radius * 2);
+          // Zemin egimine oturt (yamaclarda gomulmesin)
+          gp.rotation.set(Math.atan(gr.hz), 0, -Math.atan(gr.hx));
+          gp.matrixAutoUpdate = false;
+          gp.updateMatrix();
+          lampGlowGroup.add(gp);
+          return gp;
+        }
+        function addRoadLampAnchor(x, ly, z, opts) {
+          const o = opts || {};
+          const cores = [];
+          const halos = [];
+          const hScale = o.haloScale || 1.95;
+          if (o.isDouble && o.arm) {
+            const cR = Math.cos(o.rotY || 0), sR = Math.sin(o.rotY || 0);
+            for (let side = -1; side <= 1; side += 2) {
+              const bx = x + side * o.arm * cR;
+              const bz = z - side * o.arm * sR;
+              const c = new THREE.Mesh(coreGeo, coreMat);
+              c.position.set(bx, ly, bz);
+              lampGlowGroup.add(c);
+              cores.push(c);
+              const h = new THREE.Sprite(haloMat);
+              h.position.set(bx, ly, bz);
+              h.scale.set(hScale, hScale, 1.0);
+              lampGlowGroup.add(h);
+              halos.push(h);
+            }
+          } else {
+            if (!o.skipCore) {
+              const c = new THREE.Mesh(coreGeo, coreMat);
+              c.position.set(x, ly, z);
+              lampGlowGroup.add(c);
+              cores.push(c);
+            }
+            const h = new THREE.Sprite(haloMat);
+            h.position.set(x, ly, z);
+            h.scale.set(hScale, hScale, 1.0);
+            lampGlowGroup.add(h);
+            halos.push(h);
+          }
+          const gPool = makeGroundLightPool(x, z, o.poolR || 7.4);
+          roadLampAnchors.push({
+            x: x, ly: ly, z: z,
+            cores: cores, halos: halos, gPool: gPool,
+            flame: o.flame || null,
+            color: o.color || 0xffa842,
+            mult: o.mult || 1.0,
+            phase: x * 0.19 + z * 0.27
+          });
+        }
 
         for (let rIdx = 0; rIdx < roadCurves.length; rIdx++) {
           const rc = roadCurves[rIdx];
@@ -10179,45 +10249,28 @@
 
               const rotY = Math.atan2(-nx * sDir, -nz * sDir);
               placeSquareProp("street_lamp", lx, lz, rotY, 1.25, false, false);
-              const ly = getTerrainY(lx, lz) + 0.04 + 3.92;
-              const core = new THREE.Mesh(coreGeo, coreMat);
-              core.position.set(lx, ly, lz);
-              lampGlowGroup.add(core);
-              const halo = new THREE.Sprite(haloMat);
-              halo.position.set(lx, ly, lz);
-              halo.scale.set(1.85, 1.85, 1.0);
-              lampGlowGroup.add(halo);
-              roadLampAnchors.push({
-                x: lx, ly: ly, z: lz,
-                core: core, halo: halo,
-                phase: lx * 0.19 + lz * 0.27
-              });
+              const ly = getTerrainY(lx, lz) + 0.04 + 3.81;
+              addRoadLampAnchor(lx, ly, lz, { haloScale: 1.95, poolR: 7.6, mult: 1.05 });
               placed = true;
             }
             side = -side;
           }
         }
 
-        // Meydan, Pazar ve Ates Canaklarina gece alev/hale gorseli ve dinamik isik havuzu ekle
+        // Meydan, Pazar ve Ates Canaklarina gercek fener haznesinden alev/hale + zemin aydinlatmasi ekle
         for (let ei = 0; ei < _extraLampPositions.length; ei++) {
           const ep = _extraLampPositions[ei];
           const ly = getTerrainY(ep.x, ep.z) - 0.05 + ep.h;
-          let core = null;
-          if (!ep.skipCore) {
-            core = new THREE.Mesh(coreGeo, coreMat);
-            core.position.set(ep.x, ly, ep.z);
-            lampGlowGroup.add(core);
-          }
-          const halo = new THREE.Sprite(haloMat);
-          halo.position.set(ep.x, ly, ep.z);
-          halo.scale.set(2.05, 2.05, 1.0);
-          lampGlowGroup.add(halo);
-          roadLampAnchors.push({
-            x: ep.x, ly: ly, z: ep.z,
-            core: core, halo: halo,
-            flame: ep.flame || null,
-            color: ep.color || 0xffa43c,
-            phase: ep.x * 0.21 + ep.z * 0.31
+          addRoadLampAnchor(ep.x, ly, ep.z, {
+            isDouble: ep.isDouble,
+            rotY: ep.rotY,
+            arm: ep.arm,
+            skipCore: ep.skipCore,
+            flame: ep.flame,
+            color: ep.color,
+            haloScale: ep.isDouble ? 2.15 : 2.05,
+            poolR: ep.poolR || 8.4,
+            mult: ep.mult || 1.15
           });
         }
 
@@ -10271,32 +10324,25 @@
 
               const rotY = Math.atan2(-nx * sDir, -nz * sDir);
               placeSquareProp("street_lamp", lx, lz, rotY, 1.18, false, false, -0.05);
-              const ly = getTerrainY(lx, lz) - 0.05 + 3.70;
-              const core = new THREE.Mesh(coreGeo, coreMat);
-              core.position.set(lx, ly, lz);
-              lampGlowGroup.add(core);
-              const halo = new THREE.Sprite(haloMat);
-              halo.position.set(lx, ly, lz);
-              halo.scale.set(1.75, 1.75, 1.0);
-              lampGlowGroup.add(halo);
-              roadLampAnchors.push({
-                x: lx, ly: ly, z: lz,
-                core: core, halo: halo,
-                phase: lx * 0.23 + lz * 0.17
-              });
+              const ly = getTerrainY(lx, lz) - 0.05 + 3.60;
+              addRoadLampAnchor(lx, ly, lz, { haloScale: 1.82, poolR: 7.0, mult: 1.0 });
               placedSpurLamp = true;
             }
           }
         }
 
-        // En yakin 6 sokak/pazar/ates-canagi isigini gercek PointLight ile aydinlatan sifir-tahsisli performans havuzu
-        const LAMP_POOL_SIZE = 6;
+        // Isik yukleme menzili = agac yukleme menzili (SHADOW_DIST * 1.1 = 357.5m)
+        // En yakin 12 fener gercek PointLight + tum fenerlerde zemin aydinlatma halesi
+        const LAMP_VIS_RANGE = SHADOW_DIST * 1.1; // 325 * 1.1 = 357.5m
+        const LAMP_VIS_SQ = LAMP_VIS_RANGE * LAMP_VIS_RANGE;
+        const LAMP_FADE_START = LAMP_VIS_RANGE * 0.85;
+        const LAMP_POOL_SIZE = 12;
         const lampLightPool = [];
         const _topIdx = new Int32Array(LAMP_POOL_SIZE);
         const _topDsq = new Float32Array(LAMP_POOL_SIZE);
         const _topFlk = new Float32Array(LAMP_POOL_SIZE);
         for (let pi = 0; pi < LAMP_POOL_SIZE; pi++) {
-          const pl = new THREE.PointLight(0xffa43c, 0.0, 24, 1.55);
+          const pl = new THREE.PointLight(0xffa842, 0.0, 34, 1.20);
           pl.position.set(0, -200, 0);
           scene.add(pl);
           lampLightPool.push(pl);
@@ -10304,21 +10350,27 @@
         window._updateRoadStreetLamps = function (wt, nightFac, playerPos) {
           const n = roadLampAnchors.length;
           if (!n) return;
-          haloMat.opacity = 0.08 + 0.56 * nightFac;
-          coreMat.opacity = 0.35 + 0.62 * nightFac;
+          haloMat.opacity = 0.12 + 0.66 * nightFac;
+          coreMat.opacity = 0.48 + 0.50 * nightFac;
+          groundPoolMat.opacity = 0.05 + 0.36 * nightFac;
           const px = playerPos ? playerPos.x : PX;
           const pz = playerPos ? playerPos.z : PZ;
-          for (let pi = 0; pi < LAMP_POOL_SIZE; pi++) { _topIdx[pi] = -1; _topDsq[pi] = 7225.0; }
+          for (let pi = 0; pi < LAMP_POOL_SIZE; pi++) { _topIdx[pi] = -1; _topDsq[pi] = LAMP_VIS_SQ; }
           for (let i = 0; i < n; i++) {
             const lp = roadLampAnchors[i];
             const dx = lp.x - px, dz = lp.z - pz;
             const dSq = dx * dx + dz * dz;
-            if (dSq < 12100) {
-              const flick = 0.90 + 0.10 * Math.sin(wt * 6.4 + lp.phase) + 0.05 * Math.sin(wt * 11.7 + lp.phase * 1.6);
-              if (lp.core) lp.core.scale.setScalar(0.76 + 0.28 * nightFac * flick);
-              if (lp.flame) lp.flame.scale.setScalar(0.84 + 0.28 * nightFac * flick);
-              const hs = (1.05 + 0.92 * nightFac) * flick;
-              lp.halo.scale.set(hs, hs, 1.0);
+            const inRange = (dSq <= LAMP_VIS_SQ);
+            if (lp.gPool) lp.gPool.visible = inRange;
+            for (let ci = 0; ci < lp.cores.length; ci++) lp.cores[ci].visible = inRange;
+            for (let hi = 0; hi < lp.halos.length; hi++) lp.halos[hi].visible = inRange;
+            if (inRange) {
+              const flick = 0.92 + 0.08 * Math.sin(wt * 6.4 + lp.phase) + 0.04 * Math.sin(wt * 11.7 + lp.phase * 1.6);
+              const cs = 0.84 + 0.26 * nightFac * flick;
+              for (let ci = 0; ci < lp.cores.length; ci++) lp.cores[ci].scale.setScalar(cs);
+              if (lp.flame) lp.flame.scale.setScalar(0.86 + 0.28 * nightFac * flick);
+              const hs = (1.15 + 1.05 * nightFac) * flick;
+              for (let hi = 0; hi < lp.halos.length; hi++) lp.halos[hi].scale.set(hs, hs, 1.0);
               if (dSq < _topDsq[LAMP_POOL_SIZE - 1]) {
                 let pos = LAMP_POOL_SIZE - 1;
                 while (pos > 0 && dSq < _topDsq[pos - 1]) {
@@ -10337,10 +10389,10 @@
             if (idx >= 0) {
               const lp = roadLampAnchors[idx];
               const dist = Math.sqrt(_topDsq[pi]);
-              const distFade = dist < 55 ? 1.0 : Math.max(0.0, (85.0 - dist) / 30.0);
-              pl.color.setHex(lp.color || 0xffa43c);
+              const distFade = dist < LAMP_FADE_START ? 1.0 : Math.max(0.0, (LAMP_VIS_RANGE - dist) / (LAMP_VIS_RANGE - LAMP_FADE_START));
+              pl.color.setHex(lp.color || 0xffa842);
               pl.position.set(lp.x, lp.ly, lp.z);
-              pl.intensity = (0.30 + 1.90 * nightFac) * _topFlk[pi] * distFade;
+              pl.intensity = (0.48 + 4.30 * nightFac) * (lp.mult || 1.0) * _topFlk[pi] * distFade;
             } else {
               pl.intensity = 0.0;
             }
